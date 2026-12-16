@@ -13,7 +13,7 @@ Open the menu to check spending per minute, usage totals and reset times.
 
 ![Burnstrip in the Linux panel showing an OpenRouter balance and remaining Codex allowance](assets/showcase/toolbar.png)
 
-All screenshots use sample data.
+All screenshots use sample data. The menu example omits local usage totals.
 [Try the offline demo](#quickstart-try-the-offline-demo) or [install v1.0.0](#install-update-or-uninstall).
 
 <details>
