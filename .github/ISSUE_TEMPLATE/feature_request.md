@@ -4,7 +4,7 @@ about: Suggest an improvement to Burnstrip
 ---
 
 Use invented examples only, without personal data, credentials or desktop captures.
-Report security concerns privately as described in SECURITY.md.
+Report security concerns privately as described in [SECURITY.md](https://github.com/blackbxdev/burnstrip/blob/main/SECURITY.md#report-a-concern-privately).
 
 ## Problem
 
@@ -19,4 +19,4 @@ Describe any new provider access, saved data or opt-in choices.
 
 What result should a contributor see with synthetic data?
 
-<!-- Last verified: 2026-12-16 at Burnstrip v1. -->
+<!-- Last verified: 2026-12-16 at v1.0.0. -->
