@@ -5,8 +5,7 @@ The [launcher icon](BRANDING.md) is separate from this image.
 
 ## Default layout
 
-The default strip pairs a balance glyph with `$42.75` and a quota glyph with `74%` in the [demo](../burnstrip/demo.py).
-These [original Burnstrip glyphs](BRANDING.md) distinguish the readings without using provider logos.
+With the [bundled favicons](BRANDING.md#provider-favicons-and-author-credit), the [demo](../burnstrip/demo.py) shows `$42.75` beside the OpenRouter mark and `74%` beside the OpenAI mark for Codex.
 The dollar value is the balance; the percentage is allowance remaining for the selected weekly or session window.
 
 | Element | Default |

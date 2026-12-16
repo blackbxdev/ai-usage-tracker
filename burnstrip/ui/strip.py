@@ -8,7 +8,7 @@ from PIL import Image, ImageDraw, ImageFont
 from ..config import Appearance
 from ..contracts import StripValue
 from ..paths import cache_dir
-from .preview import ICONS, ROOT
+from .icons import ICONS, ROOT, resolve_icon
 
 HEIGHT = 22
 FONTS = ('/usr/share/fonts/truetype/ubuntu/Ubuntu-R.ttf',
@@ -25,18 +25,6 @@ def _font(paths: tuple[str, ...], size: int) -> ImageFont.FreeTypeFont | ImageFo
         return ImageFont.load_default(size=size)
     except TypeError:
         return ImageFont.load_default()
-
-
-def _logo(path: Path | None, size: int) -> Image.Image:
-    if path is not None:
-        try:
-            with Image.open(path) as source:
-                return source.convert('RGBA').resize((size, size), Image.Resampling.LANCZOS)
-        except OSError:
-            pass
-    image = Image.new('RGBA', (size, size))
-    ImageDraw.Draw(image).ellipse((0, 0, size - 1, size - 1), outline='white', width=max(1, size // 6))
-    return image
 
 
 class StripRenderer:
@@ -67,7 +55,9 @@ class StripRenderer:
         x = 0
         for key, text, box in zip(keys, labels, boxes, strict=True):
             if size:
-                image.alpha_composite(_logo(self.assets.get(key), size), (x, (HEIGHT - size) // 2))
+                selected = appearance.get('icon_paths', {}).get(key)
+                icon, _ = resolve_icon(key, selected, self.assets.get(key), size)
+                image.alpha_composite(icon, (x, (HEIGHT - size) // 2))
             left, top, right, bottom = box
             amber = appearance['highlight_burn'] and values[key].highlight
             y = (HEIGHT - (bottom - top)) // 2 - top + (key == 'openrouter')

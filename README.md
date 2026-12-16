@@ -98,6 +98,17 @@ Migration from OpenRouter Lens is optional.
 Choose **Import Lens settings and usage** during setup or under **General**, review the draft, then save to import missing usage baselines.
 See [Security and privacy](SECURITY.md) for file locations and what stays on disk.
 
+### Customize provider icons
+
+Open **Settings → Appearance → Provider icons** and click **Choose PNG…** next to OpenRouter or Codex.
+Select a local, still PNG up to 1 MiB and 1024 × 1024 pixels, check the preview, then click **Save**.
+Keep the file in place: Burnstrip saves its path, not a copy.
+Turn on **Show icons** to see the icons in the panel.
+
+To set local defaults without using the picker, place `openrouter.png` or `codex.png` in `~/.config/burnstrip/icons/` (or `$XDG_CONFIG_HOME/burnstrip/icons/` if configured).
+**Reset** followed by **Save** clears that provider's custom path without deleting any files.
+Burnstrip then uses the [local default or bundled provider favicon](docs/BRANDING.md#provider-icon-defaults).
+
 ## Install, update or uninstall
 
 To **pin v1.0.0**, check the [prerequisites](#prerequisites), then run these commands as your desktop user in a directory you intend to keep:
@@ -138,6 +149,8 @@ Using Burnstrip to provide a competing product or service requires separate perm
 Competition includes competing with Burnstrip or with products the licensor or its affiliates provide using Burnstrip.
 See [LICENSE](LICENSE) for the full terms, including notice requirements and exceptions for new and discontinued products.
 For permission requests, use the author link in **Settings → About**.
-See [Artwork and credits](docs/BRANDING.md) for the original Burnstrip glyphs and separate trademark guidance.
+The bundled OpenRouter and Codex favicons belong to OpenRouter and OpenAI, respectively.
+Their inclusion does not imply endorsement or grant rights to the artwork.
+See [Artwork and credits](docs/BRANDING.md) for details.
 
 Last verified: 2026-12-16 at Burnstrip v1.

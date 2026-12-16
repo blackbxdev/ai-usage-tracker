@@ -15,6 +15,7 @@ def fixture() -> dict:
         'general': dict(timezone='system', time_format='system', launch_on_login=False,
                         show_disconnected=False),
         'appearance': dict(font_size=12, icon_size=16, icon_gap=5, provider_gap=12,
+                           icon_paths={'openrouter': None, 'codex': None},
                            show_icons=True, order=['openrouter', 'codex'], highlight_burn=True),
         'notifications': dict(enabled=True, recovery=True),
         'advanced': dict(stale_after_failures=3),
