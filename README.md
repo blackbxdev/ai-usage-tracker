@@ -11,6 +11,24 @@ Open the menu to check spending per minute, usage totals and reset times.
 [![PolyForm Shield 1.0.0](assets/badges/shield.svg)](LICENSE)
 [![Offline CI runs](assets/badges/ci.svg)](https://github.com/blackbxdev/burnstrip/actions/workflows/offline.yml)
 
+![Burnstrip in the Linux panel showing an OpenRouter balance and remaining Codex allowance](assets/showcase/toolbar.png)
+
+All screenshots use sample data.
+[Try the offline demo](#quickstart-try-the-offline-demo) or [install v1.0.0](#install-update-or-uninstall).
+
+<details>
+<summary>See the usage menu, first-run setup and settings</summary>
+
+**Usage menu** · Check the spending rate and when your allowance resets.
+
+![Burnstrip dropdown with sample provider readings and menu actions](assets/showcase/dropdown.png)
+
+| Choose what to monitor | Adjust how Burnstrip works |
+| --- | --- |
+| ![Welcome dialog with optional OpenRouter and Codex connections](assets/showcase/onboarding.png) | ![Burnstrip settings with a sample panel preview](assets/showcase/settings.png) |
+
+</details>
+
 ## Quickstart: try the offline demo
 
 Use `main` for stable installs and updates, and [contribute](CONTRIBUTING.md) through the default branch, `develop`.
@@ -82,11 +100,20 @@ See [Security and privacy](SECURITY.md) for file locations and what stays on dis
 
 ## Install, update or uninstall
 
-Run `./install.sh` as your desktop user from a checkout you intend to keep.
+To **pin v1.0.0**, check the [prerequisites](#prerequisites), then run these commands as your desktop user in a directory you intend to keep:
+
+```sh
+git clone --branch v1.0.0 https://github.com/blackbxdev/burnstrip.git burnstrip-1.0.0
+cd burnstrip-1.0.0
+./install.sh
+```
+
+If you prefer to follow `main`, run `./install.sh` from the demo checkout instead.
 The [installer](install.sh) adds a launcher and user unit pointing at that directory; it neither starts Burnstrip nor enables it at login.
 Open **Burnstrip** from the application menu and select **General → Start at login** if desired.
 
-To update, choose **Quit**, then run the following from a clean checkout and reopen the launcher:
+To stay on v1.0.0, skip the following update commands.
+To move to the latest `main`, choose **Quit**, run these commands from a clean checkout and reopen the launcher:
 
 ```sh
 git switch main
