@@ -16,14 +16,39 @@ Do not substitute this launcher icon for the 22-pixel panel image defined in [DE
 The README badges are local SVGs in `assets/badges/`.
 The CI badge links to workflow runs and does not assert a build result.
 
-## Provider glyphs and author credit
+## Provider favicons and author credit
 
-Burnstrip uses original, non-branded glyphs for the OpenRouter balance and Codex allowance in the panel and settings preview.
-These symbols identify the readings, not the providers' brands.
+Burnstrip bundles two third-party favicons to identify readings in the panel and settings preview:
+
+- [balance.png](../assets/providers/balance.png) shows the OpenRouter mark, which belongs to [OpenRouter](https://openrouter.ai/brand).
+- [quota.png](../assets/providers/quota.png) shows the OpenAI mark for Codex, which belongs to [OpenAI](https://openai.com/brand/).
+
+Burnstrip is an independent project, not affiliated with or endorsed by OpenRouter or OpenAI.
+Burnstrip's [PolyForm Shield license](../LICENSE) grants no rights to use or redistribute these favicons.
+Check each owner's terms before reusing the artwork.
+
 Keep the provider names and units in the menu so the readings remain clear when icons are hidden.
 
 The [About panel](../burnstrip/ui/dialogs.py) credits the author and links to the project and license.
 The author link uses a native external-link icon from the desktop theme rather than a social network logo.
+
+## Provider icon defaults
+
+The [icon picker](../burnstrip/ui/icon_picker.py) changes the panel and preview, not the application launcher.
+For each provider, Burnstrip [tries these sources in order](../burnstrip/ui/icons.py) and uses the first readable, valid image:
+
+1. **Custom:** the PNG selected under **Settings → Appearance → Provider icons**.
+2. **Local default:** `icons/openrouter.png` or `icons/codex.png` beside `config.json` in the [Burnstrip configuration directory](../burnstrip/paths.py).
+3. **Built-in:** the bundled favicon for that provider.
+
+If none loads, Burnstrip draws a white ring.
+If the picker says **Using default**, the selected file could not be used.
+Choose a replacement or click **Reset** and **Save** to clear the selection.
+To return to the bundled favicon when a local default exists, also move or rename that default file.
+
+Use a regular, non-animated PNG with visible content, no larger than 1 MiB or 1024 pixels on either side.
+The loader rejects symbolic links and fits the image into a square without stretching it.
+Only use artwork you have permission to use.
 
 ## Trademark guidance
 
@@ -34,6 +59,5 @@ Avoid suggesting sponsorship or endorsement by Burnstrip or any third party.
 This guidance does not change the software license or limit uses permitted by law.
 
 Provider names belong to their respective rights holders.
-This guide grants no rights to redistribute third-party artwork and does not imply provider endorsement.
 
 Last verified: 2026-12-16 at Burnstrip v1.

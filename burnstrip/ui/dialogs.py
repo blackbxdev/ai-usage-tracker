@@ -7,6 +7,7 @@ from gi.repository import Gtk
 
 from .editor import Apply, EditDialog, Migrate, Probe, SaveKey, populate
 from .fields import FIELDS, PROVIDERS, Field, section
+from .icon_picker import IconPicker
 
 
 def timezone_picker() -> Gtk.ComboBoxText:
@@ -175,6 +176,9 @@ class SettingsDialog(Form):
             box.add(self._group(page))
             if page == 'general':
                 box.add(self.migrate_button)
+            if page == 'appearance':
+                self.icons = IconPicker(lambda: self._changed(None, 'appearance'))
+                box.add(self.icons)
         self._preview()
 
 

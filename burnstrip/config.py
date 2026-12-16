@@ -46,6 +46,7 @@ class Providers(TypedDict):
 
 
 class Appearance(TypedDict):
+    icon_paths: dict[str, str | None]
     font_size: int
     icon_size: int
     icon_gap: int
@@ -75,7 +76,8 @@ def default_config() -> Config:
         'general': {'timezone': 'system', 'time_format': 'system', 'launch_on_login': False,
                     'show_disconnected': True},
         'appearance': {'font_size': 12, 'icon_size': 16, 'icon_gap': 5, 'provider_gap': 12,
-                       'show_icons': True, 'order': ['openrouter', 'codex'], 'highlight_burn': True},
+                       'show_icons': True, 'order': ['openrouter', 'codex'], 'highlight_burn': True,
+                       'icon_paths': {'openrouter': None, 'codex': None}},
         'notifications': {'enabled': True, 'recovery': True},
         'providers': {
             'openrouter': {
@@ -105,9 +107,17 @@ _BOUNDS: Final = {'font_size': (1, 128), 'icon_size': (1, 256), 'icon_gap': (0, 
                   'provider_gap': (0, 256), 'decimals': (0, 8)}
 
 
+def valid_icon_path(value: str) -> bool:
+    return (0 < len(value) <= 4096 and value.isprintable() and value.startswith('/')
+            and not value.startswith('//') and '..' not in Path(value).parts
+            and Path(value).suffix.lower() == '.png')
+
+
 def _check(path: str, value: Json, default: Json) -> None:
     key = path.rsplit('.', 1)[-1]
     match key:
+        case _ if path.startswith('appearance.icon_paths.'):
+            valid = value is None or (isinstance(value, str) and valid_icon_path(value))
         case 'workspace_id':
             valid = value is None or (isinstance(value, str) and not value.startswith('sk-')
                                       and re.fullmatch(r'[A-Za-z0-9_-]{0,128}', value))
