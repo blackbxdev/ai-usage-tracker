@@ -11,31 +11,24 @@ Open the menu to check spending per minute, usage totals and reset times.
 [![PolyForm Shield 1.0.0](assets/badges/shield.svg)](LICENSE)
 [![Offline CI runs](assets/badges/ci.svg)](https://github.com/blackbxdev/burnstrip/actions/workflows/offline.yml)
 
-![Burnstrip in the Linux panel showing an OpenRouter balance and remaining Codex allowance](assets/showcase/toolbar.png)
+<img src="assets/showcase/panel-v1.png" width="302" alt="OpenRouter balance of $42.75 and 74% of the weekly Codex allowance remaining">
 
-All screenshots use sample data. The menu example omits local usage totals.
+All screenshots use sample data.
+The menu example omits local usage totals.
 [Try the offline demo](#quickstart-try-the-offline-demo) or [install v1.0.0](#install-update-or-uninstall).
 
-<details>
-<summary>See the usage menu, first-run setup and settings</summary>
-
-**Usage menu** · Check the spending rate and when your allowance resets.
-
-![Burnstrip dropdown with sample provider readings and menu actions](assets/showcase/dropdown.png)
-
-| Choose what to monitor | Adjust how Burnstrip works |
-| --- | --- |
-| ![Welcome dialog with optional OpenRouter and Codex connections](assets/showcase/onboarding.png) | ![Burnstrip settings with a sample panel preview](assets/showcase/settings.png) |
-
-</details>
+| Open the panel menu | Choose what to monitor |
+| :---: | :---: |
+| <img src="assets/showcase/menu-v1.png" width="390" alt="Usage menu with spending rates, allowance and reset times"> | <img src="assets/showcase/setup-v1.png" width="420" alt="First-run setup with separate OpenRouter and Codex controls"> |
 
 ## Quickstart: try the offline demo
 
-Use `main` for stable installs and updates, and [contribute](CONTRIBUTING.md) through the default branch, `develop`.
+These instructions target [v1.0.0](https://github.com/blackbxdev/burnstrip/tree/v1.0.0).
+Use `main` for stable updates and [contribute](CONTRIBUTING.md) through the default branch, `develop`.
 Once you have the [demo prerequisites](#prerequisites), clone the repository and run:
 
 ```sh
-git clone --branch main https://github.com/blackbxdev/burnstrip.git
+git clone --branch v1.0.0 https://github.com/blackbxdev/burnstrip.git
 cd burnstrip
 python3 -m burnstrip --demo
 ```
@@ -50,7 +43,7 @@ No provider account, API key or service installation is needed ([demo data](burn
 
 | Use | What you need |
 | --- | --- |
-| Demo | Graphical Linux session, Git, Python 3.12+, PyGObject, GTK 3 and Pillow |
+| Demo | Graphical Linux session, Git for cloning, Python 3.12+, PyGObject, GTK 3 and Pillow |
 | Panel | AyatanaAppIndicator3 0.1 and a panel that displays AppIndicators; on GNOME check that an AppIndicator extension is enabled |
 | Desktop notifications | `/usr/bin/notify-send` and a notification daemon |
 | Launcher and login startup | Bash and a systemd user session |
@@ -61,8 +54,9 @@ For the panel, notifications and keyring, the corresponding packages are `gir1.2
 
 ## Connect a provider
 
-Run `python3 -m burnstrip` from the checkout, or [install the launcher](#install-update-or-uninstall) first.
-Both providers start off.
+Quit the demo and run `python3 -m burnstrip` from the checkout, or [install the launcher](#install-update-or-uninstall) first.
+Normal mode uses the panel, not the demo window, and allows one instance per cache directory.
+Both providers are off on first launch.
 Enable either one in **Welcome to Burnstrip**, or leave both off and use **Open Settings → Providers** later.
 **Test connection** runs a real, one-time provider check; **Save** starts regular checks for enabled providers.
 
@@ -74,7 +68,8 @@ Never paste the key into a settings file or a bug report.
 
 The [OpenRouter adapter](burnstrip/providers/openrouter.py) reads credits and key usage every 30 seconds by default.
 The strip shows the balance, not the key limit.
-The menu shows the latest spending rate and a rolling average once two comparable readings are available.
+The menu shows the latest spending rate and a five-minute rolling rate by default after two comparable readings.
+The local daily total starts at the baseline time shown in the menu, not necessarily midnight.
 An asterisk marks a partial local key total measured from the first check.
 The optional workspace ID selects the **Daily Activity** link, not a filter on the balance.
 
@@ -85,10 +80,12 @@ The [adapter](burnstrip/providers/codex.py) asks the CLI app-server for rate lim
 Choose **weekly** (7 days) or **session** (5 hours) for the percentage **remaining**.
 If the CLI omits the selected window, try the other metric.
 Optional credit counts are not dollars.
+In v1.0.0, **Show models** does not add model availability to the menu.
 
 ### Alerts and settings
 
-The [defaults](burnstrip/config.py) highlight spending at $1/minute and warn at 20% and 5% Codex allowance remaining.
+The [defaults](burnstrip/config.py) highlight a current spending rate of $1/minute or more and warn at 20% and 5% Codex allowance remaining.
+The strip shows one Codex window, but alerts cover both recognized windows when available.
 Adjust thresholds and cooldowns under **Providers**, or mute notifications under **Notifications**.
 After three consecutive failures, the affected reading shows `!` by default.
 Check the provider settings and choose **Refresh Now** to retry.
@@ -99,6 +96,8 @@ Choose **Import Lens settings and usage** during setup or under **General**, rev
 See [Security and privacy](SECURITY.md) for file locations and what stays on disk.
 
 ### Customize provider icons
+
+<img src="assets/showcase/appearance-v1.png" width="700" alt="Appearance settings with provider icon previews, PNG selection and reset controls">
 
 Open **Settings → Appearance → Provider icons** and click **Choose PNG…** next to OpenRouter or Codex.
 Select a local, still PNG up to 1 MiB and 1024 × 1024 pixels, check the preview, then click **Save**.
@@ -111,7 +110,10 @@ Burnstrip then uses the [local default or bundled provider favicon](docs/BRANDIN
 
 ## Install, update or uninstall
 
-To **pin v1.0.0**, check the [prerequisites](#prerequisites), then run these commands as your desktop user in a directory you intend to keep:
+The [installer](install.sh) uses your existing checkout and does not install dependencies.
+Check the [panel and launcher prerequisites](#prerequisites) and run it as your desktop user, without `sudo`.
+If you already cloned v1.0.0 for the demo, quit Burnstrip and run only `./install.sh` from that checkout.
+For a fresh **v1.0.0** install:
 
 ```sh
 git clone --branch v1.0.0 https://github.com/blackbxdev/burnstrip.git burnstrip-1.0.0
@@ -119,14 +121,16 @@ cd burnstrip-1.0.0
 ./install.sh
 ```
 
-If you prefer to follow `main`, run `./install.sh` from the demo checkout instead.
-The [installer](install.sh) adds a launcher and user unit pointing at that directory; it neither starts Burnstrip nor enables it at login.
-Open **Burnstrip** from the application menu and select **General → Start at login** if desired.
+Keep the checkout in place: the [user service](packaging/burnstrip.service.in) runs `python3 -m burnstrip` from that directory.
+The installer writes the [launcher](packaging/burnstrip.desktop) and service files and reloads the user manager without starting the app or enabling login startup.
+Open **Burnstrip** from the application menu, then use **Open Settings → General → Start at login** if desired.
+If only terminal startup works, check that the service can find Python, its desktop dependencies and any enabled provider tools.
 
 To stay on v1.0.0, skip the following update commands.
 To move to the latest `main`, choose **Quit**, run these commands from a clean checkout and reopen the launcher:
 
 ```sh
+git fetch origin main
 git switch main
 git pull --ff-only origin main
 ./install.sh
@@ -139,6 +143,7 @@ It leaves the checkout, settings, usage state, cache, keyring entry and any exis
 ## Development and support
 
 See [Contributing](CONTRIBUTING.md) for isolated tests and a provider example, [Architecture](docs/ARCHITECTURE.md) for the polling flow and [Design](docs/DESIGN.md) for the strip layout.
+Only @blackbxdev merges pull requests, always manually, never through automation.
 Report ordinary bugs with synthetic steps and [report sensitive issues privately](SECURITY.md).
 
 ## License
@@ -153,4 +158,4 @@ The bundled OpenRouter and Codex favicons belong to OpenRouter and OpenAI, respe
 Their inclusion does not imply endorsement or grant rights to the artwork.
 See [Artwork and credits](docs/BRANDING.md) for details.
 
-Last verified: 2026-12-16 at Burnstrip v1.
+Last verified: 2026-12-16 at `v1.0.0`.

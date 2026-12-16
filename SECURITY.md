@@ -2,7 +2,7 @@
 
 ## Report a concern privately
 
-Use an established private channel to contact the repository owner, not an issue, pull request or public post.
+Contact the repository owner, @blackbxdev, through an established private channel, not an issue, pull request or public post.
 Include the revision, affected component, possible impact and steps with invented inputs.
 Do not attach credentials, raw logs, environment dumps, account identifiers, settings, state files, provider responses or desktop captures.
 If a secret was exposed, notify its owner so they can revoke or rotate it through the provider.
@@ -10,20 +10,24 @@ Do not test or forward the secret.
 
 ## When Burnstrip connects
 
-The [offline demo](burnstrip/demo.py) uses samples and temporary settings.
+The [offline demo](burnstrip/demo.py) uses sample readings and temporary settings without polling real providers.
+The preview can still read local icons, and clicking links in **About** can open a browser.
 In normal mode, providers start disabled.
 **Test connection** can contact a provider before you save; canceling cannot undo those requests.
 Saving an enabled provider starts recurring checks ([desktop.py](burnstrip/desktop.py)).
 
 - **OpenRouter:** [credentials.py](burnstrip/credentials.py) reads `OPENROUTER_API_KEY` or the selected Secret Service keyring, without falling back to the other source.
-  The [adapter](burnstrip/providers/openrouter.py) sends the key to OpenRouter over HTTPS for credit and key usage requests.
+  A successful [provider check](burnstrip/providers/openrouter.py) sends the key as a bearer token in two HTTPS requests to `openrouter.ai`: `/api/v1/credits` and `/api/v1/key`.
+  Testing a newly entered key uses it for that check without saving it to the keyring.
   A manually entered key goes to the keyring on Save, before preferences are written, so it may remain there even if saving preferences fails ([editor.py](burnstrip/ui/editor.py)).
 - **Codex:** [codex_stdio.py](burnstrip/providers/codex_stdio.py) runs `codex app-server --listen stdio://` and requests `account/rateLimits/read`.
-  The CLI manages its own sign-in.
+  The CLI manages its own sign-in and can contact its service.
+  Burnstrip requests `account/rateLimits/read` and passes selected environment variables, including `HOME` and `CODEX_HOME` when set, but not `OPENROUTER_API_KEY`.
 
 ## What stays on your computer
 
 The [path resolver](burnstrip/paths.py) uses absolute XDG locations when set.
+Keep the [installed checkout](packaging/burnstrip.service.in) in a location you trust: the user service runs code directly from it.
 
 | Default location | Contents |
 | --- | --- |
@@ -45,4 +49,4 @@ Treat the panel, menu, notification history and browser activity links as privat
 The activity URL can include a workspace ID and date range.
 Use [synthetic tests](CONTRIBUTING.md#run-the-tests-offline) for reproductions.
 
-Last verified: 2026-12-16 at Burnstrip v1.
+Last verified: 2026-12-16 at `v1.0.0`.
