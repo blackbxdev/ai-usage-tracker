@@ -1,0 +1,45 @@
+# Python and local tooling
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.venv/
+venv/
+.idea/
+.vscode/
+.DS_Store
+
+# Credentials and local configuration
+.env
+.env.*
+!.env.example
+auth.json
+**/auth.json
+config.json
+**/config.json
+*credentials*.json
+*token*.json
+*.pem
+*.key
+.codex/
+.hermes/
+.opencode/
+
+# Runtime data and generated evidence
+*.log
+*.pid
+*.lock
+*.sqlite*
+*.db
+alerts.json
+instance.lock
+.cache/
+cache/
+state/
+orl-*.png
+coverage/
+.coverage
+htmlcov/
+.omo/
+.sisyphus/

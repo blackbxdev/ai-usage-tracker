@@ -1,0 +1,87 @@
+name: Offline regression
+
+on:
+  pull_request:
+    branches: [develop, main]
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+
+jobs:
+  release-source:
+    if: github.base_ref == 'main'
+    runs-on: ubuntu-24.04
+    permissions: {}
+    steps:
+      - name: Require develop from this repository
+        shell: python3 {0}
+        run: |
+          import json
+          import os
+
+          with open(os.environ['GITHUB_EVENT_PATH']) as event:
+              head = json.load(event)['pull_request']['head']
+          source = head.get('repo') or {}
+          if head['ref'] != 'develop' or source.get('full_name') != os.environ['GITHUB_REPOSITORY']:
+              raise SystemExit('Only develop from this repository may target main. Target develop for feature PRs.')
+
+  unittest:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Check changes against the base parent
+        run: git diff --check HEAD^1 HEAD
+      - name: Stage Ubuntu test dependencies without installing
+        working-directory: ${{ runner.temp }}
+        run: |
+          mkdir deps
+          sudo apt-get update -qq
+          export LC_ALL=C
+          packages=$(apt-get --simulate --no-install-recommends install \
+            python3-pil fonts-ubuntu python3-gi gir1.2-gtk-3.0 xvfb xauth)
+          awk '$1 == "Inst" {print $2}' <<< "$packages" | xargs -r apt-get download
+          shopt -s nullglob
+          for package in *.deb; do dpkg-deb -x "$package" deps; done
+      - name: Run synthetic tests without network or inherited user settings
+        run: |
+          root=$(mktemp -d "$RUNNER_TEMP/home.XXXXXXXX")
+          mkdir -m 700 "$root"/{config,state,cache,data,runtime,tmp}
+          deps="$RUNNER_TEMP/deps/usr"
+          lib="$deps/lib/$(dpkg-architecture -qDEB_HOST_MULTIARCH)"
+          sudo unshare --net -- setpriv --reuid="$(id -u)" --regid="$(id -g)" --clear-groups --no-new-privs \
+            env -i PATH="$deps/bin:/usr/bin:/bin" HOME="$root" TMPDIR="$root/tmp" \
+            XDG_CONFIG_HOME="$root/config" XDG_STATE_HOME="$root/state" XDG_CACHE_HOME="$root/cache" \
+            XDG_DATA_HOME="$root/data" XDG_RUNTIME_DIR="$root/runtime" XDG_DATA_DIRS="$deps/share:/usr/share" \
+            PYTHONPATH="$deps/lib/python3/dist-packages" PYTHONNOUSERSITE=1 PYTHONDONTWRITEBYTECODE=1 \
+            LD_LIBRARY_PATH="$lib" GI_TYPELIB_PATH="$lib/girepository-1.0" GSETTINGS_BACKEND=memory \
+            BURNSTRIP_TEST_XVFB=1 xvfb-run -a /usr/bin/python3 - <<'PY'
+          import unittest
+          from collections import Counter
+
+          minimum = {
+              'tests.test_ui_dialogs': 7,
+              'tests.test_indicator_panel': 7,
+              'tests.test_demo_runtime': 5,
+              'tests.test_e2e_application': 3,
+          }
+          passed = Counter()
+
+          class OfflineResult(unittest.TextTestResult):
+              def addSuccess(self, test):
+                  super().addSuccess(test)
+                  passed[test.__class__.__module__] += 1
+
+          suite = unittest.defaultTestLoader.discover('.')
+          result = unittest.TextTestRunner(verbosity=2, resultclass=OfflineResult).run(suite)
+          if not result.wasSuccessful():
+              raise SystemExit(1)
+          for module, floor in minimum.items():
+              print(f'{module}: {passed[module]} passed')
+              if passed[module] < floor or any(module in test.id() for test, _ in result.skipped):
+                  raise SystemExit(f'::error::{module}: skipped or missing critical tests under Xvfb')
+          PY

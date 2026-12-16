@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="68" height="22" role="img" aria-label="GTK 3">
+  <rect width="68" height="22" rx="5" fill="#252c40"/>
+  <path fill="#ffb436" d="M10 7h6l-4 8H6Z"/>
+  <text x="40" y="15" text-anchor="middle" fill="white" font-family="sans-serif" font-size="12">GTK 3</text>
+</svg>

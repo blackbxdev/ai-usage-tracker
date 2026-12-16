@@ -1,0 +1,157 @@
+from collections.abc import Callable, Iterable, Mapping
+from concurrent.futures import ThreadPoolExecutor
+
+from . import config
+from .contracts import Provider, Snapshot
+from .demo import SampleCodex, SampleOpenRouter, demo_config
+from .paths import config_path
+from .registry import Registry
+from .scheduler import Complete, Scheduler, Work
+from .ui import OnboardingDialog, SettingsDialog
+from .ui.fields import PROVIDERS
+from .ui.preview import render
+from gi.repository import GdkPixbuf, GLib, Gtk
+
+type Renderer = Callable[[config.Config, Mapping[str, Snapshot]], GdkPixbuf.Pixbuf]
+
+
+class Runtime:
+    def __init__(self, *, demo: bool = False, adapters: Iterable[Provider] = (),
+                 tests: Mapping[str, Callable[[], bool]] | None = None,
+                 renderer: Renderer | None = None) -> None:
+        self.demo = demo
+        self.first_launch = not demo and not config_path().exists()
+        self.current = demo_config() if demo else config.load_config()
+        self.renderer = renderer
+        self.tests = {} if demo else dict(tests or {})
+        registry = Registry()
+        for adapter in (SampleOpenRouter(), SampleCodex()) if demo else adapters:
+            registry.register(adapter)
+        self.available = {p.provider_id for p in registry.ordered(())}
+        self.scheduler = Scheduler(registry, self._dispatch, accept=self._accept)
+        self.pool = ThreadPoolExecutor(max_workers=2)
+        self.loop = GLib.MainLoop()
+        self.closed = False
+        self.timer = 0
+        self.window = Gtk.Window(title='Burnstrip Demo' if demo else 'Burnstrip')
+        self.window.connect('destroy', self._stop)
+        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=16, margin=20)
+        self.window.add(body)
+        if demo:
+            body.add(Gtk.Label(label='Offline demo · Sample data only\nChanges last until you quit.'))
+        self.strip = Gtk.Image()
+        css = Gtk.CssProvider()
+        css.load_from_data(b'image { background: #202124; padding: 10px; }')
+        self.strip.get_style_context().add_provider(css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        self.strip.set_no_show_all(True)
+        body.add(self.strip)
+        self.details = Gtk.Label(xalign=0)
+        body.add(self.details)
+        actions = Gtk.Box(spacing=8, homogeneous=True)
+        body.add(actions)
+        self.refresh = Gtk.Button(label='Refresh now')
+        self.refresh.connect('clicked', lambda *_: self.scheduler.tick(force=True))
+        actions.add(self.refresh)
+        settings = Gtk.Button(label='Settings')
+        settings.connect('clicked', lambda *_: self.settings())
+        actions.add(settings)
+        quit_button = Gtk.Button(label='Quit')
+        quit_button.connect('clicked', lambda *_: self.window.destroy())
+        actions.add(quit_button)
+
+    def _accept(self, sample: Snapshot) -> Snapshot:
+        return sample
+
+    def _onboard(self) -> OnboardingDialog:
+        dialog = OnboardingDialog(dict(self.current), self.apply, self.tests)
+        for key in dialog.status:
+            if key not in self.available:
+                dialog.status[key].set_text('Integration unavailable')
+        return dialog
+
+    def run(self) -> None:
+        if self.first_launch:
+            dialog = self._onboard()
+            dialog.connect('destroy', self._onboarding_closed)
+            dialog.show_all()
+        else:
+            self._activate()
+        self.loop.run()
+
+    def _onboarding_closed(self, _dialog: Gtk.Dialog) -> None:
+        if self.first_launch:
+            self.window.destroy()
+
+    def settings(self) -> SettingsDialog:
+        dialog = SettingsDialog(dict(self.current), self.apply)
+        dialog.set_transient_for(self.window)
+        dialog.set_destroy_with_parent(True)
+        if self.demo:
+            dialog.set_title('Demo settings (temporary)')
+        dialog.show_all()
+        return dialog
+
+    def apply(self, data: config.Document | config.Config) -> None:
+        checked = config.validate_config(data)
+        if not self.demo:
+            config.save_config(checked)
+        self.current = checked
+        self.first_launch = False
+        self._activate()
+
+    def _activate(self) -> None:
+        self.scheduler.configure(self.current)
+        self._draw()
+        self._tick()
+        if not self.timer:
+            self.timer = GLib.timeout_add_seconds(1, self._tick)
+
+    def _tick(self) -> bool:
+        self.scheduler.tick()
+        return True
+
+    def _dispatch(self, work: Work, complete: Complete) -> None:
+        def deliver(result: Snapshot | None) -> None:
+            if not self.closed and complete(result):
+                self._draw()
+
+        def worker() -> None:
+            GLib.idle_add(deliver, work())
+
+        self.pool.submit(worker)
+
+    def _draw(self) -> None:
+        self.window.show_all()
+        views = self.scheduler.views()
+        self.refresh.set_sensitive(bool(views))
+        sections = []
+        for snapshot in views.values():
+            value = snapshot.strip
+            sections.append('\n'.join([f'{value.description}: {value.text}',
+                                       *(line.text for line in snapshot.menu)]))
+        if not sections:
+            sections.append('No active providers. Choose providers in Settings.')
+        for key, name in PROVIDERS.items():
+            if key not in self.available:
+                sections.append(f'{name} integration unavailable in this build.')
+        self.details.set_text('\n\n'.join(sections))
+        self.strip.hide()
+        if not views:
+            return
+        if self.renderer:
+            image = self.renderer(self.current, views)
+        elif self.demo and all(view.strip.text not in ('$--.--', '--%', '!') for view in views.values()):
+            image = render(dict(self.current), False)
+        else:
+            return
+        self.strip.set_from_pixbuf(image)
+        self.strip.get_accessible().set_name(self.details.get_text())
+        self.strip.show()
+
+    def _stop(self, _window: Gtk.Window) -> None:
+        self.closed = True
+        if self.timer:
+            GLib.source_remove(self.timer)
+        self.scheduler.configure({})
+        self.pool.shutdown(wait=False, cancel_futures=True)
+        self.loop.quit()

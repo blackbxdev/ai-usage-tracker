@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "general": {
+    "timezone": "system", "time_format": "system",
+    "launch_on_login": false, "show_disconnected": true
+  },
+  "appearance": {
+    "font_size": 12, "icon_size": 16, "icon_gap": 5, "provider_gap": 12,
+    "show_icons": true, "order": ["openrouter", "codex"], "highlight_burn": true
+  },
+  "notifications": {"enabled": false, "recovery": false},
+  "providers": {
+    "openrouter": {
+      "enabled": false, "refresh_seconds": 30, "alerts_enabled": false,
+      "credential_source": "environment", "burn_alert_per_minute": "1.00",
+      "cooldown_seconds": 300, "rolling_window_seconds": 300,
+      "baseline_gap_seconds": 90, "decimals": 2
+    },
+    "codex": {
+      "enabled": false, "refresh_seconds": 600, "alerts_enabled": false,
+      "credential_source": "cli", "metric": "weekly", "warning_percent": 20,
+      "critical_percent": 5, "cooldown_seconds": 3600,
+      "show_credits": false, "show_models": false, "decimals": 0
+    }
+  },
+  "advanced": {"stale_after_failures": 3}
+}

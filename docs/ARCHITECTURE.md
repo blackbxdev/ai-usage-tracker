@@ -1,0 +1,42 @@
+# How Burnstrip updates the panel
+
+## Startup
+
+[The entry point](../burnstrip/__main__.py) checks for a graphical display and selects one of two paths:
+
+- `--demo` starts [Runtime](../burnstrip/app.py) with [synthetic providers](../burnstrip/demo.py), a GTK window and temporary preferences.
+- Normal startup acquires `instance.lock` in the cache directory and starts [Desktop](../burnstrip/desktop.py), a `Runtime` subclass with a tray, provider adapters and callbacks for credentials, login, migration and delivery.
+
+Without a saved config, normal mode waits for onboarding before scheduling work.
+The settings dialog edits a draft; its connection test polls a selected adapter without sending the result through the panel's acceptance path.
+
+## Polling and acceptance
+
+1. [Registry](../burnstrip/registry.py) orders adapters by `appearance.order`, then registration order.
+[Scheduler](../burnstrip/scheduler.py) creates a slot only for registered, enabled providers.
+2. A one-second UI timer checks deadlines measured from poll starts on a monotonic clock.
+   **Refresh Now** bypasses the deadline, not a pending poll.
+3. `Runtime._dispatch` sends work to a two-thread pool and posts completion to the GTK loop.
+Each adapter receives a copy of its own settings and returns a [Snapshot](../burnstrip/contracts.py) or raises an error.
+4. The scheduler checks slot and request identity before work and on completion.
+   Saving desktop settings retires all pending slots, even if only the key changed.
+   An old read can finish, but its result cannot update totals, trigger alerts or replace a newer view.
+5. [Readings.accept](../burnstrip/readings.py) processes accepted successes only.
+   It uses typed OpenRouter usage and Codex quota metadata rather than parsing formatted menu text.
+
+Keep persistent writes, notifications and GTK updates out of provider workers.
+See [the provider example](../CONTRIBUTING.md#example-add-a-provider) and [scheduler regression tests](../tests/test_architecture_scheduler.py).
+
+## From a reading to a view
+
+[Monitoring](../burnstrip/monitoring.py) derives rates from cumulative usage and elapsed time, so a balance top-up cannot hide spending.
+It resets the baseline on counter resets, scope changes, nonpositive elapsed time or excessive gaps.
+`Totals` tracks local daily and key periods, while [AlertMonitor](../burnstrip/notifications.py) stores cooldowns and calls the injected delivery function.
+Desktop delivery uses `notify-send`.
+
+The scheduler turns an adapter failure into **Refresh failed** without exposing the exception.
+It keeps the previous value or placeholder until `advanced.stale_after_failures`, then marks only that provider unavailable.
+The [indicator](../burnstrip/ui/indicator.py) renders the [strip](DESIGN.md) from the ordered views and filters menu links against approved destinations.
+The desktop resolves the OpenRouter activity date range at click time using the current time zone and workspace.
+
+Last verified: 2026-12-16 at Burnstrip v1.

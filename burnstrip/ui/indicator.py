@@ -1,0 +1,160 @@
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping, Set
+from dataclasses import dataclass
+from functools import partial
+from pathlib import Path
+from typing import Protocol
+from urllib.parse import urlsplit
+
+import gi
+from gi.repository import Gtk
+
+from ..config import Config
+from ..contracts import Snapshot, StripValue
+from .fields import PROVIDERS
+from .strip import IconCache, StripRenderer
+
+type Callback = Callable[[], object]
+
+
+@dataclass(frozen=True, slots=True)
+class Actions:
+    refresh: Callback
+    settings: Callback
+    quit: Callback
+    open_url: Callable[[str], object] | None = None
+
+
+class Backend(Protocol):
+    def publish(self, path: Path, description: str, menu: Gtk.Menu) -> None: ...
+    def close(self) -> None: ...
+
+
+class AyatanaBackend:
+    def __init__(self) -> None:
+        gi.require_version('AyatanaAppIndicator3', '0.1')
+        from gi.repository import AyatanaAppIndicator3 as App
+
+        self.status = App.IndicatorStatus
+        self.indicator = App.Indicator.new('burnstrip', 'burnstrip', App.IndicatorCategory.APPLICATION_STATUS)
+        self.indicator.set_title('Burnstrip')
+        self.indicator.set_label('', '')
+
+    def publish(self, path: Path, description: str, menu: Gtk.Menu) -> None:
+        self.indicator.set_icon_theme_path(str(path.parent))
+        self.indicator.set_icon_full(path.stem, description)
+        self.indicator.set_menu(menu)
+        self.indicator.set_status(self.status.ACTIVE)
+
+    def close(self) -> None:
+        self.indicator.set_status(self.status.PASSIVE)
+
+
+def _https(url: str) -> bool:
+    if not url.isprintable() or ' ' in url or '\\' in url:
+        return False
+    try:
+        parts = urlsplit(url)
+        return (parts.scheme == 'https' and bool(parts.hostname) and parts.username is None
+                and parts.port in (None, 443))
+    except ValueError:
+        return False
+
+
+def _visible(views: Mapping[str, Snapshot], config: Config) -> dict[str, Snapshot]:
+    providers: Mapping[str, object] = config['providers']
+    order = dict.fromkeys([*config['appearance']['order'], *views, *providers])
+    result = {}
+    for key in order:
+        settings = providers.get(key)
+        if not isinstance(settings, dict) or settings.get('enabled') is not True:
+            continue
+        if key in views:
+            result[key] = views[key]
+        elif config['general']['show_disconnected']:
+            if key == 'codex':
+                value = StripValue('--%', f"{settings.get('metric', 'weekly')} remaining")
+            elif key == 'openrouter':
+                value = StripValue('$--.--', 'Balance unavailable')
+            else:
+                value = StripValue('--', 'Unavailable')
+            result[key] = Snapshot(value)
+    return result
+
+
+class Indicator:
+    def __init__(self, actions: Actions, *, backend: Backend | None = None,
+                 renderer: StripRenderer | None = None,
+                 approved_urls: Mapping[str, Set[str]] | None = None) -> None:
+        self.actions = actions
+        self.backend = backend if backend is not None else AyatanaBackend()
+        self.renderer = renderer if renderer is not None else StripRenderer()
+        self.approved = {key: frozenset(url for url in urls if _https(url))
+                         for key, urls in (approved_urls or {}).items()}
+        self.cache = IconCache()
+        self.menu: Gtk.Menu | None = None
+        self.closed = False
+
+    def _item(self, menu: Gtk.Menu, text: str, callback: Callback | None = None) -> None:
+        item = Gtk.MenuItem(label=' '.join(text.replace('\x00', '').split()), use_underline=False)
+        if callback is None:
+            item.set_sensitive(False)
+        else:
+            def activate(widget: Gtk.MenuItem) -> None:
+                if self.closed or widget.get_parent() is not self.menu:
+                    return
+                try:
+                    callback()
+                except Exception:
+                    if not self.closed and widget.get_parent() is self.menu:
+                        widget.set_label('Action failed — try again')
+
+            item.connect('activate', activate)
+        menu.append(item)
+
+    def update(self, views: Mapping[str, Snapshot], config: Config) -> None:
+        if self.closed:
+            return
+        visible = _visible(views, config)
+        values = {key: view.strip for key, view in visible.items()}
+        path = self.cache.save(self.renderer.render(values, config['appearance']))
+        menu = Gtk.Menu()
+        descriptions = []
+        for key, view in visible.items():
+            name = PROVIDERS.get(key, key)
+            detail = f'{view.strip.description}: {view.strip.text}'
+            descriptions.append(f'{name} {detail}')
+            self._item(menu, name)
+            if not view.menu:
+                self._item(menu, detail)
+            for line in view.menu:
+                self._item(menu, line.text)
+            for link in view.links:
+                if self.actions.open_url and link.url in self.approved.get(key, ()):
+                    self._item(menu, link.label, partial(self.actions.open_url, link.url))
+            menu.append(Gtk.SeparatorMenuItem())
+        if not visible:
+            descriptions.append('Burnstrip: no providers to display')
+            self._item(menu, descriptions[0])
+            menu.append(Gtk.SeparatorMenuItem())
+        self._item(menu, 'Refresh Now', self.actions.refresh)
+        self._item(menu, 'Open Settings', self.actions.settings)
+        self._item(menu, 'Quit', self.actions.quit)
+        menu.show_all()
+        self.backend.publish(path, '; '.join(descriptions), menu)
+        previous, self.menu = self.menu, menu
+        if previous is not None:
+            previous.destroy()
+
+    def close(self) -> None:
+        if self.closed:
+            return
+        self.closed = True
+        try:
+            self.backend.close()
+        finally:
+            if self.menu is not None:
+                self.menu.destroy()
+                self.menu = None
+            self.cache.close()
