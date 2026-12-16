@@ -7,6 +7,7 @@ from gi.repository import GLib, Gtk
 
 from ..config import ConfigError, validate_config
 from .fields import FIELDS, PROVIDERS, parse_entry, section, snapshot
+from .icon_picker import IconPicker
 from .preview import render
 
 type Apply = Callable[[dict], object]
@@ -30,6 +31,7 @@ class EditDialog(Gtk.Dialog):
                  tests: Mapping[str, Callable[[], bool]] | None = None):
         super().__init__(title=title, modal=True)
         self.current = snapshot(current)
+        self.icons: IconPicker | None = None
         self.apply = apply
         self.test_provider = test_provider
         self.save_key = save_key
@@ -116,6 +118,8 @@ class EditDialog(Gtk.Dialog):
 
     def collect(self, focus: bool = True) -> dict | None:
         data = snapshot(self.current)
+        if self.icons is not None:
+            data['appearance']['icon_paths'] = self.icons.paths.copy()
         for path, widget in self.fields.items():
             group, key = path.split('.')
             target = section(data, group)
@@ -150,6 +154,8 @@ class EditDialog(Gtk.Dialog):
             return None
 
     def _ready(self) -> None:
+        if self.icons is not None:
+            self.icons.populate(self.current['appearance']['icon_paths'])
         self.loading = False
         for key in PROVIDERS:
             self._changed(None, key)

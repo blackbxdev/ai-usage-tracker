@@ -87,6 +87,8 @@ def snapshot(current: dict) -> dict:
         target = data['providers'] if group in PROVIDERS else data
         target[group] = {key: source.get(key, field.default) for key, field in fields.items()}
     data['appearance']['order'] = list(current['appearance'].get('order', PROVIDERS))
+    paths = current['appearance'].get('icon_paths', {})
+    data['appearance']['icon_paths'] = {key: paths.get(key) for key in PROVIDERS}
     return data
 
 

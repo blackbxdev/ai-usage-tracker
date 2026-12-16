@@ -1,16 +1,10 @@
-from pathlib import Path
-
 from gi.repository import GdkPixbuf, GLib
 
 from ..contracts import StripValue
-
-ROOT = Path(__file__).resolve().parents[2] / 'assets' / 'providers'
-ICONS = {'openrouter': 'balance.png', 'codex': 'quota.png'}
+from .strip import StripRenderer
 
 
 def render(data: dict, high_spend: bool) -> GdkPixbuf.Pixbuf:
-    from .strip import StripRenderer
-
     providers = data['providers']
     remaining = 74 if providers['codex']['metric'] == 'weekly' else 38
     samples = {

@@ -27,11 +27,16 @@ The [path resolver](burnstrip/paths.py) uses absolute XDG locations when set.
 
 | Default location | Contents |
 | --- | --- |
-| `~/.config/burnstrip/` | `config.json` with preferences, source selections and optional workspace ID |
+| `~/.config/burnstrip/` | `config.json` with preferences, source selections, optional workspace ID and custom icon paths; optional local defaults in `icons/` |
 | `~/.local/state/burnstrip/` | Usage baselines, timestamps, key or account fingerprints and notification cooldowns |
 | `~/.cache/burnstrip/` | Instance lock and rendered panel images that can contain balances |
 
 The corresponding roots are `XDG_CONFIG_HOME`, `XDG_STATE_HOME` and `XDG_CACHE_HOME`.
+
+Burnstrip [loads the bundled provider favicons from disk](burnstrip/ui/icons.py) without contacting either provider for artwork.
+The [provider icon picker](burnstrip/ui/icon_picker.py) references local files by absolute path in `appearance.icon_paths`.
+Paths can reveal your username or directory names in settings and tooltips.
+**Reset** clears the selection on Save without deleting the source image or local default.
 The [optional OpenRouter Lens import](burnstrip/migration.py) reads compatible preferences into a draft only when you choose **Import Lens settings and usage**.
 Saving the draft copies missing daily and key usage baselines without importing credentials, overwriting existing usage files or changing the originals.
 [Uninstalling](uninstall.sh) does not clear these directories, remove the keyring entry or sign you out of Codex.

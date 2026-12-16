@@ -1,5 +1,9 @@
 import os
 import unittest
+from hashlib import sha256
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
 from zoneinfo import available_timezones
 
 if os.environ.get('BURNSTRIP_TEST_XVFB') != '1':
@@ -15,6 +19,8 @@ from PIL import Image
 
 class SettingsTests(unittest.TestCase):
     def setUp(self) -> None:
+        root = self.enterContext(TemporaryDirectory())
+        self.enterContext(patch.dict(os.environ, XDG_CONFIG_HOME=root))
         self.saved = []
         self.dialog = SettingsDialog(dict(default_config()), self.saved.append)
         self.addCleanup(self.dialog.destroy)
@@ -124,23 +130,27 @@ class SettingsTests(unittest.TestCase):
         self.assertTrue(image.get_visible())
         self.assertEqual(image.get_icon_name(), ('external-link-symbolic', Gtk.IconSize.MENU))
 
-    def test_provider_glyphs_render_at_panel_size(self) -> None:
+    def test_bundled_favicons_match_panel_and_preview_at_16px(self) -> None:
+        assets = Path(__file__).resolve().parents[1] / 'assets' / 'providers'
+        originals = {
+            'openrouter': ('balance.png', '8252deda71b40f2720173b4b398be0f06349b0b8209a2dbf836d86ddf8fdc9ad'),
+            'codex': ('quota.png', '6e34702fec5b848a82f7993020f74f86415ba5c3edb518fac993c572bb531c55'),
+        }
         renderer = StripRenderer()
         style = default_config()['appearance']
-        glyphs = []
-        for key, name in [('openrouter', 'balance.png'), ('codex', 'quota.png')]:
+        for key, (name, pixel_digest) in originals.items():
             with self.subTest(provider=key):
-                path = renderer.assets[key]
-                self.assertEqual(path.name, name)
-                with Image.open(path) as source:
-                    self.assertEqual(source.mode, 'RGBA')
-                    expected = Image.new('RGBA', (16, 16))
-                    expected.alpha_composite(source.resize((16, 16), Image.Resampling.LANCZOS))
+                with Image.open(assets / name) as source:
+                    rgba = source.convert('RGBA')
+                    self.assertEqual(sha256(rgba.tobytes()).hexdigest(), pixel_digest)
+                    expected = rgba.resize((16, 16), Image.Resampling.LANCZOS).tobytes()
                 strip = renderer.render({key: StripValue('42', 'Sample')}, style)
                 self.assertEqual(strip.height, 22)
-                glyph = strip.crop((0, 3, 16, 19))
-                self.assertTrue(glyph.getbbox())
-                self.assertEqual(glyph.tobytes(), expected.tobytes())
+                self.assertEqual(strip.crop((0, 3, 16, 19)).tobytes(), expected)
                 self.assertIsNone(strip.crop((16, 0, 21, 22)).getbbox())
-                glyphs.append(glyph.tobytes())
-        self.assertEqual(len(set(glyphs)), 2)
+                self.dialog.fields['appearance.order'].set_active_id(key)
+                preview = self.dialog.preview.get_pixbuf()
+                pixels = preview.get_pixels()
+                stride = preview.get_rowstride()
+                icon = b''.join(pixels[y * stride:y * stride + 16 * 4] for y in range(3, 19))
+                self.assertEqual(icon, expected)
