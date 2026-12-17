@@ -1,5 +1,3 @@
-"""GTK bridge for offline managed-install testing. No checkout or service discovery."""
-
 from collections.abc import Callable
 from contextlib import closing
 from dataclasses import dataclass, replace
@@ -11,6 +9,7 @@ from ..ui.updates import InstallState
 from ..version import VERSION
 from . import verification
 from .controller import Callback, Controller
+from .helper import Independent
 from .transaction import Result, Service, Transaction, VerifiedStage
 from .transaction_store import Switch
 
@@ -35,7 +34,7 @@ class ManagedInstall:
 
 
 class InstallerBridge:
-    def __init__(self, controller: Controller, managed: ManagedInstall | None) -> None:
+    def __init__(self, controller: Controller, managed: ManagedInstall | Independent | None) -> None:
         self.controller = controller
         self.managed = managed
         self._state = InstallState()
@@ -54,7 +53,8 @@ class InstallerBridge:
             return self._state
         if self.managed is None:
             return replace(self._state, message='This checkout is not a managed installation.')
-        if not verification.has_pin():
+        trusted = self.managed.trusted() if isinstance(self.managed, Independent) else verification.has_pin()
+        if not trusted:
             return replace(self._state, message='No trusted release key is installed.')
         return InstallState(target=state['latest'], history=self._state.history)
 
@@ -71,7 +71,7 @@ class InstallerBridge:
             result = Result('manual', 'Update failed. Check the installation before retrying.')
             try:
                 result = managed.run(tag, report)
-            except verification.VerificationError:
+            except (verification.VerificationError, ValueError, OSError, RuntimeError):
                 result = Result('manual', 'Could not verify or stage the release.')
             finally:
                 GLib.idle_add(self._finish, tag, result)

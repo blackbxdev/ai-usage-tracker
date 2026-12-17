@@ -1,8 +1,8 @@
 # Burnstrip updates
 
-The 1.2.0 testing candidate checks release metadata but **checkout upgrades are manual**.
+The 1.3.0 testing candidate checks release metadata but **checkout upgrades are manual**.
 The launcher created by `install.sh` is unmanaged, and this tree has no trusted release pin.
-The signed installation path below runs only with injected test components.
+You can opt into [managed updates](#managed-updates) separately.
 
 ## Moving from v1.0 manually
 
@@ -83,9 +83,9 @@ Burnstrip ignores malformed state and adjusts future check timestamps if the clo
 If the cache cannot be saved, choices and notification suppression may not survive a restart.
 See [Security and privacy](../SECURITY.md) for existing data locations.
 
-## Maintainer checklist for v1.2.0
+## Maintainer checklist for v1.3.0
 
-- [ ] Confirm `VERSION = '1.2.0'` in `burnstrip/version.py` and derive the expected tag `v1.2.0` by adding `v` once.
+- [ ] Confirm `VERSION = '1.3.0'` in `burnstrip/version.py` and derive the expected tag `v1.3.0` by adding `v` once.
 - [ ] Check the installed version without Git or a `.git` directory and reconcile version references, install examples and privacy disclosures with the candidate.
 - [ ] Cross-review the checker, runtime, UI, tests and documentation against the same candidate.
 - [ ] Use fake time and transport to test stable ordering, invalid responses, rate limits, scheduling, restart suppression, reminder expiry, mute and demo isolation.
@@ -96,14 +96,78 @@ See [Security and privacy](../SECURITY.md) for existing data locations.
 - [ ] Leave manual merges to @blackbxdev and require separate owner approval for publication.
 - [ ] Before announcing availability, confirm the release tag matches the approved `main` commit and the matching GitHub release is stable, not a draft or prerelease, and selected as latest.
 
-## Signed installation and rollback in offline tests
+## Managed updates
+
+Use a trusted, clean official checkout at an independently verified stable tag containing these tools.
+The [migration](../burnstrip/updates/manage.py) checks the local tag and origin, but neither proves who created the checkout.
+For older installations, first follow the manual steps above with the appropriate published tag.
+Use the standard unmodified `./install.sh` launcher without systemd overrides, a local home without spaces or symlinks, system Python 3.12+, `python3-cryptography`, the panel dependencies and a systemd user session with `systemd-run` and `systemctl`.
+Quit Burnstrip and save any settings first.
+Obtain the complete 64 lowercase hex digits of the raw Ed25519 public key directly from the maintainer over a previously authenticated independent channel.
+Do not take a pin from GitHub, a downloaded file or a test.
+If you cannot establish trust, stay on manual updates.
+
+```sh
+read -r -p 'Verified public key: ' pin
+/usr/bin/python3 -EsB -m burnstrip.updates.manage migrate --trusted-public-hex "$pin" &&
+systemctl --user start burnstrip.service
+```
+
+Migration creates `~/.local/share/burnstrip-managed` once, backs up the launcher files and changes the same user unit without changing login enablement, settings, usage or credentials.
+The unit starts in `bootstrap/`, a separate copy of the trusted migration release, never in `current`.
+The [launcher](../burnstrip/updates/helper.py) checks the transaction and release digest there, changes to the selected physical release directory and replaces itself with a fresh Python process.
+Normal signed upgrades do not replace `bootstrap/` or the unit.
+If an upgrade requires a new bootstrap or you used a candidate unit with `ExecStartPre` in `current`, return to the manual launcher first using the recovery steps below.
+While stopped, retain the old managed directory under a different unused name before migrating again from the new verified checkout.
+For rotation, quit and repeat the command with `rotate` instead of `migrate` and a newly authenticated pin.
+There is no online revocation service.
+On suspected compromise stop updating, restore a separately verified checkout and reestablish trust before using any managed code.
+
+Choose **Settings → Updates → Update & Restart** and confirm the exact version.
+Cancel before confirming to avoid starting the independent helper.
+After confirmation, closing Settings does not cancel installation.
+The [helper](../burnstrip/updates/helper.py) runs in a separate transient user service with a four-minute runtime limit.
+The [transport](../burnstrip/updates/download.py) allows one HTTPS handoff from GitHub to its release asset CDN, with no cookies or authorization.
+It limits manifest, signature and archive to 4096 bytes, 64 bytes and 32 MiB respectively.
+
+### Offline signing for maintainers
+
+Only the release owner initializes the signing key, once on the offline signing machine, never during a build, desktop installation or test.
+If no key exists, use OpenSSL 3 in a new private directory outside any checkout and choose a strong passphrase at the prompt.
+Do not put the passphrase on the command line or in an environment variable.
+
+```sh
+(
+  set -eu
+  umask 077
+  mkdir /offline/burnstrip-keys
+  openssl genpkey -algorithm ED25519 -aes-256-cbc -out /offline/burnstrip-keys/release.pem
+  openssl pkey -in /offline/burnstrip-keys/release.pem -pubout -out /offline/burnstrip-keys/public.pem
+  /usr/bin/python3 -I -c 'from pathlib import Path; from cryptography.hazmat.primitives import serialization as s; print(s.load_pem_public_key(Path("/offline/burnstrip-keys/public.pem").read_bytes()).public_bytes(s.Encoding.Raw, s.PublicFormat.Raw).hex())'
+)
+```
+
+Back up the encrypted private key offline, store the passphrase separately and distribute only the raw public hex over the authenticated channel.
+The printed hex is the key itself, not a fingerprint or the PEM file.
+For planned rotation distribute and confirm the replacement pin before switching signers.
+
+On the isolated signing machine use a reviewed, clean checkout of the exact approved tag and an existing encrypted Ed25519 PKCS8 PEM file owned by you, mode 0600, outside the repository.
+Use a new output directory outside the checkout and enter the passphrase at the prompt.
+
+```sh
+/usr/bin/python3 -EsB -m burnstrip.updates.release v1.3.0 /offline/burnstrip-keys/release.pem /offline/out-v1.3.0
+```
+
+Substitute the actual tag and paths.
+The [signer](../burnstrip/updates/release.py) builds sorted USTAR from Git blobs, signs the exact manifest, checks the written files and prints the raw public key in hex.
+Compare it with the independently distributed pin before transferring only `burnstrip-v1.3.0.tar`, `burnstrip-v1.3.0.tar.json` and `burnstrip-v1.3.0.tar.sig` for owner-approved publication on that stable release.
+Do not sign releases requiring incompatible data migrations: rollback restores code only.
+
+### Installation and recovery
 
 The [GTK integration tests](../tests/test_candidate_gtk.py) supply a temporary managed root, fake service, synthetic release bundle and test-only pin.
 The [bridge](../burnstrip/updates/installer.py) never infers trust from the checkout, environment, metadata or artifact.
 Without a managed adapter or pin the page offers manual steps instead of **Update & Restart**.
-There is no automatic installation, production artifact transport, service adapter or independent restart helper.
-
-### Test transaction
 
 1. Show the installed and exact target versions and require explicit confirmation for that target.
    If the target changes, cancel and ask again.
@@ -117,21 +181,24 @@ There is no automatic installation, production artifact transport, service adapt
    Check the staged tree, a 1 MiB free-space reserve and service-reported dependencies before switching, without installing packages.
 5. Retain the old installation and launcher target and keep settings, usage, icons, keyring entries and login preferences intact.
    Record the pending switch durably before stopping the old process and atomically selecting the staged version.
-6. Require the fake service to report the expected version and a responsive UI within 30 seconds, independent of provider connectivity.
+6. Require systemd readiness from the GTK event loop and the exact version within 30 seconds, independent of provider connectivity.
    Mark success only after both checks pass.
 7. On switch failure, the [transaction](../burnstrip/updates/transaction.py) attempts to restore the previous target and restart it once.
-   Tests call `recover()` separately for interrupted switches with pending restart permission.
+    On the next service start the independent bootstrap restores an interrupted switch with pending restart permission before importing the selected application.
+    During a supervised restart the helper holds the lock and the bootstrap only checks the expected journal phase, selected tag and tree without trying to recover again.
    If that fails, stop retrying, retain both copies and show manual recovery steps for the last known good version.
-   The private [transaction log](../burnstrip/updates/transaction_store.py) retains up to 64 timestamped version and phase records under the test root.
+    The private [transaction log](../burnstrip/updates/transaction_store.py) retains up to 64 timestamped version and phase records under the managed root.
    The GTK page shows up to ten outcomes from this session only.
 
-### Remaining production requirements
-
-- Who will provision the release pin independently and manage rotation and revocation?
-- How will a separate helper obtain bounded artifacts, validate whole trees, supervise startup, enforce timeouts and trigger recovery outside the stopped service?
-- Which installation layouts qualify, and how will existing checkout-based launchers opt in?
-- What health deadline, rollback retention and history limits are appropriate?
-- How will incompatible data migrations be prevented or reversed before the old version restarts?
+Check `systemctl --user status burnstrip.service` and `~/.local/share/burnstrip-managed/transaction.log` after restart.
+For an interrupted pending switch with no helper running, use `systemctl --user start burnstrip.service` if the service is stopped.
+If the service is already running, run `(cd "$HOME/.local/share/burnstrip-managed/bootstrap" && /usr/bin/python3 -EsB -m burnstrip.updates.helper recover)` to check for a pending rollback.
+An `installed` or `rolled_back` journal entry needs no further action.
+If the last entry is `restoring` or `rollback_failed` and the app did not start, do not delete the journal or force another retry.
+If recovery fails, stop the service with `systemctl --user stop burnstrip.service`, keep both copies and run `./install.sh` from the verified original checkout to return to manual updates.
+Then run `systemctl --user start burnstrip.service` and check the installed version and preferences.
+Managed releases are not automatically pruned or overwritten, so a failed staged tag requires manual intervention or a newer release.
+Managed mode disables automatic crash restarts to prevent restart loops.
 
 ### Required offline failure tests
 
@@ -146,4 +213,4 @@ Use synthetic fixtures, temporary homes, fake time, transport, signature results
 | Restart failure, wrong reported version or health timeout | Restore the previous target and verify the old version starts. |
 | Rollback restart also fails | Stop, retain recovery files and report manual recovery without exposing secrets. |
 
-Last verified: 2026-12-17 at `1.2.0` (candidate source, not a published release).
+Last verified: 2026-12-17 at `1.3.0` (candidate source, not a published release).

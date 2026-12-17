@@ -18,7 +18,7 @@ from tests.test_architecture_runtime import Isolated
 from tests.test_update_transaction import Service
 from tests.test_update_verification import archive
 
-OLD, NEW = 'v1.2.0', 'v1.3.0'
+OLD, NEW = 'v1.3.0', 'v1.3.1'
 
 
 class FakeService(Service):
@@ -131,7 +131,7 @@ class CandidateGTK(Isolated):
         self.assertEqual(self.current.readlink().name, NEW)
         self.assertEqual(self.service.starts, [NEW])
         self.assertIn('installed', self.page.history.get_text())
-        self.assertIn('Installed: 1.3.0', self.page.versions.get_text())
+        self.assertIn(f'Installed: {NEW[1:]}', self.page.versions.get_text())
         self.assertNotIn('manual', self.page.progress.get_text())
         self.assertFalse(self.page.install.get_visible())
 

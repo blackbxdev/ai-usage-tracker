@@ -24,7 +24,7 @@ Saving an enabled provider starts recurring checks ([desktop.py](burnstrip/deskt
   The CLI manages its own sign-in and can contact its service.
   Burnstrip requests `account/rateLimits/read` and passes selected environment variables, including `HOME` and `CODEX_HOME` when set, but not `OPENROUTER_API_KEY`.
 
-### GitHub update checks in the 1.2.0 candidate
+### GitHub update checks in the 1.3.0 candidate
 
 In normal mode, the [update checker](burnstrip/updates/checker.py) sends an unauthenticated HTTPS `GET` to `https://api.github.com/repos/blackbxdev/burnstrip/releases/latest` even with both providers disabled.
 GitHub sees your connection's IP address and the `Burnstrip` user agent, not credentials, provider data, installed version or tracking IDs.
@@ -36,8 +36,11 @@ The demo makes no update requests and writes no update state.
 Release notes use [fixed GTK text styles](burnstrip/ui/markdown.py) for a limited Markdown subset, without active links, HTML or remote images.
 **View Release** opens a GitHub page in your browser using a validated tag.
 The checker neither installs software nor verifies signatures.
-The separate [installer bridge](burnstrip/updates/installer.py) has no managed service or artifact source in checkout mode and the [verifier](burnstrip/updates/verification.py) has no pinned public key.
-Only offline tests inject these dependencies and confirm synthetic updates.
+Only a [managed installation](docs/UPDATES.md#managed-updates) offers signed updates after explicit version confirmation.
+The [downloader](burnstrip/updates/download.py) requests the selected tag's assets from github.com and optionally release-assets.githubusercontent.com without credentials.
+These hosts see your IP and the requested release.
+The private `~/.local/share/burnstrip-managed` directory holds the public pin, releases, hashes, launcher backups, progress and transaction history.
+The bootstrap checkout, local account, user manager and signing key must be trustworthy.
 Never use a test key or a key from release metadata to establish trust.
 The [first upgrade from v1.0](docs/UPDATES.md#moving-from-v10-manually) requires a separate manual checkout of the published release.
 
@@ -74,4 +77,4 @@ Treat the panel, menu, notification history and browser activity links as privat
 The activity URL can include a workspace ID and date range.
 Use [synthetic tests](CONTRIBUTING.md#run-the-tests-offline) for reproductions.
 
-Last verified: 2026-12-17 at `1.2.0` (candidate source).
+Last verified: 2026-12-17 at `1.3.0` (candidate source).
