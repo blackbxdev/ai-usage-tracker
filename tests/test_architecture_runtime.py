@@ -189,9 +189,12 @@ class TrayTests(Isolated):
                 patch.object(self.desktop, 'SettingsDialog') as settings:
             self.runtime._onboard()
             self.runtime.settings()
-            for dialog in (onboarding, settings):
-                self.assertEqual(dialog.call_args.kwargs, {'test_provider': self.runtime.test_provider,
-                                 'save_key': self.desktop.save_key, 'migrate': self.desktop.migrate})
+            hooks = {'test_provider': self.runtime.test_provider,
+                     'save_key': self.desktop.save_key, 'migrate': self.desktop.migrate}
+            self.assertEqual(onboarding.call_args.kwargs, hooks)
+            self.assertIsNotNone(self.runtime.updates)
+            self.assertEqual(settings.call_args.kwargs, {**hooks, 'updates': self.runtime.updates,
+                                                         'installer': self.runtime.installer})
         data = config.default_config()
         data['general']['launch_on_login'] = True
         self.runtime.apply(data)

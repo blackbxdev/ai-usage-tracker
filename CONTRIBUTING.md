@@ -3,7 +3,8 @@
 Start feature branches from `develop`, the default branch, and submit changes back to `develop`.
 Reserve `main` for stable installations and owner-approved releases.
 Use a separate checkout for development if your desktop launcher runs from an existing checkout.
-Follow the [demo quickstart](README.md#quickstart-try-the-offline-demo), then create a branch for one change:
+The [demo quickstart](README.md#quickstart-try-the-offline-demo) checks out a release tag, not a development branch.
+From a clone where `origin` points to `blackbxdev/burnstrip`, start one change like this:
 
 ```sh
 git fetch origin develop
@@ -17,7 +18,7 @@ For migration tests, create sample Lens files in a temporary home rather than co
 
 ## Run the tests offline
 
-Use the [demo prerequisites](README.md#prerequisites) plus `fonts-ubuntu`, `xvfb` and `xauth`.
+Use the [demo prerequisites](README.md#prerequisites) plus `fonts-ubuntu`, `xvfb`, `xauth` and `python3-cryptography` for the offline Ed25519 tests on Ubuntu 24.04.
 Run from the repository root:
 
 ```sh
@@ -75,7 +76,8 @@ For a desktop provider:
 1. Add a bounded adapter in `burnstrip/providers/` and include disabled defaults, validation and ordering in [config.py](burnstrip/config.py).
 2. Register it in [desktop.py](burnstrip/desktop.py) and add opt-in fields, a connection test and synthetic preview data in the UI.
 3. Return typed metadata for calculations and handle it only after [scheduler acceptance](docs/ARCHITECTURE.md#polling-and-acceptance).
-4. Test disabled behavior, malformed results, timeouts and reconfiguration during a poll as in [the scheduler tests](tests/test_architecture_scheduler.py).
+4. Test disabled behavior, malformed results and timeouts as in [the OpenRouter tests](tests/test_openrouter_adapter.py).
+   Cover reconfiguration during a poll as in [the scheduler tests](tests/test_architecture_scheduler.py).
 
 ## Submit a pull request
 
@@ -85,12 +87,14 @@ Describe the user-visible change, tests, known limitations and any new provider 
 Use synthetic examples, not real logs or desktop captures.
 Document the source and permissions for new artwork in [BRANDING.md](docs/BRANDING.md).
 
-## Release to main
+## Review and release
 
-Only promote changes through a release PR from this repository's `develop` branch to `main`.
-Obtain the repository owner's approval before merging the release PR.
+Only @blackbxdev manually merges pull requests, including releases.
+Leave PRs open for review and do not use auto-merge, bots or scripts to merge them.
+Release PRs must come from this repository's `develop` branch and target `main`.
 The [offline workflow](.github/workflows/offline.yml) runs tests for both targets and fails the release-source check if a PR to `main` comes from another branch or repository.
-This check does not verify owner approval or provide server-side branch protection.
+Passing checks do not approve or merge a PR.
+The source check is not a server-side branch protection rule.
 
 ## Contribution rights
 
@@ -100,4 +104,4 @@ You retain ownership of your work.
 Submission does not assign your rights or automatically authorize relicensing under different terms.
 Anyone who needs permission from you or another rights holder to use a different license must obtain it separately in writing.
 
-Last verified: 2026-12-16 at Burnstrip v1.
+Last verified: 2026-12-17 at `1.2.0` (candidate test prerequisites).

@@ -8,7 +8,7 @@ The [SVG source](../assets/burnstrip.svg) is an original drawing for Burnstrip, 
 The flame represents the spending rate and the two strips represent the paired readings.
 It contains no provider marks, embedded images, external resources or font dependencies.
 
-The [512 × 512 RGBA PNG](../assets/burnstrip.png) is a raster export of that SVG using GdkPixbuf.
+The [512 × 512 RGBA PNG](../assets/burnstrip.png) is the launcher artwork.
 Keep the transparent corners and square canvas when regenerating it.
 The [installer](../install.sh) uses `assets/burnstrip.png` when available and otherwise retains the `utilities-system-monitor` fallback from the desktop template.
 Do not substitute this launcher icon for the 22-pixel panel image defined in [DESIGN.md](DESIGN.md).
@@ -38,7 +38,7 @@ The [icon picker](../burnstrip/ui/icon_picker.py) changes the panel and preview,
 For each provider, Burnstrip [tries these sources in order](../burnstrip/ui/icons.py) and uses the first readable, valid image:
 
 1. **Custom:** the PNG selected under **Settings → Appearance → Provider icons**.
-2. **Local default:** `icons/openrouter.png` or `icons/codex.png` beside `config.json` in the [Burnstrip configuration directory](../burnstrip/paths.py).
+2. **Local default:** `openrouter.png` or `codex.png` in the `icons/` subdirectory of the [Burnstrip configuration directory](../burnstrip/paths.py), normally `~/.config/burnstrip/icons/`.
 3. **Built-in:** the bundled favicon for that provider.
 
 If none loads, Burnstrip draws a white ring.
@@ -60,4 +60,4 @@ This guidance does not change the software license or limit uses permitted by la
 
 Provider names belong to their respective rights holders.
 
-Last verified: 2026-12-16 at Burnstrip v1.
+Last verified: 2026-12-16 at `v1.0.0`.

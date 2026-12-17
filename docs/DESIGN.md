@@ -12,7 +12,7 @@ The dollar value is the balance; the percentage is allowance remaining for the s
 | --- | --- |
 | Image height | 22 physical pixels |
 | Provider icon | 16 × 16 pixels, centered vertically |
-| Text | Ubuntu Regular at 12 px, white |
+| Text | 12 px white, preferring Ubuntu Regular when available |
 | Icon to value | 5 px |
 | Between providers | 12 px, no trailing gap |
 
@@ -24,7 +24,8 @@ Desktop scaling and font fallback can change the apparent size.
 
 - Pending readings show `$--.--` or `--%` when disconnected providers are visible.
 - A persistent failure shows `!` for the affected provider only, or hides it when disconnected providers are hidden.
-- With no visible readings, the indicator shows three bars and keeps the settings menu available.
+- With no visible readings, the panel shows three bars and keeps the settings menu available.
+  The [settings preview](../burnstrip/ui/preview.py) instead shows both sample readings when neither provider is enabled.
 - When enabled, amber balance text (`#f6d32d`) marks a rate at or above the configured threshold, independently of notification delivery.
 
 The [GTK menu](../burnstrip/ui/indicator.py) names providers and publishes an accessible description alongside the image.
@@ -32,4 +33,4 @@ Keep units and the selected Codex window explicit so readers do not have to infe
 Update and reset times follow the selected time zone and system, 12-hour or 24-hour format ([readings.py](../burnstrip/readings.py)).
 Check layout changes with [synthetic panel tests](../tests/test_indicator_panel.py).
 
-Last verified: 2026-12-16 at Burnstrip v1.
+Last verified: 2026-12-16 at `v1.0.0`.

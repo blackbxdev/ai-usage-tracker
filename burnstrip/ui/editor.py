@@ -18,7 +18,7 @@ type Migrate = Callable[[], dict]
 
 def populate(widget: Gtk.Widget, value: object) -> None:
     if isinstance(widget, Gtk.ComboBoxText):
-        widget.set_active_id(value[0] if isinstance(value, list) else value)
+        widget.set_active_id(value[0] if isinstance(value, list) else str(value))
     elif isinstance(widget, Gtk.Switch):
         widget.set_active(value)
     else:
@@ -76,11 +76,15 @@ class EditDialog(Gtk.Dialog):
             self.error.set_text('No compatible Lens settings could be imported.')
             return
         self._clear()
+        if 'updates' in self.current:
+            draft['updates'] = self.current['updates'].copy()
         for key, check in self.opt_ins.items():
             draft['providers'][key]['enabled'] = check.get_active()
         self.current = draft
         for path, widget in self.fields.items():
             group, key = path.split('.')
+            if group == 'updates':
+                continue
             populate(widget, section(draft, group)[key])
         self._ready()
         self.imported = True
@@ -130,7 +134,10 @@ class EditDialog(Gtk.Dialog):
                     active = widget.get_active_id()
                     if active is None:
                         raise ValueError('Choose an option.')
-                    target[key] = sorted(PROVIDERS, key=lambda p: p != active) if key == 'order' else active
+                    if key == 'interval_hours':
+                        target[key] = int(active)
+                    else:
+                        target[key] = sorted(PROVIDERS, key=lambda p: p != active) if key == 'order' else active
                 else:
                     target[key] = parse_entry(key, widget.get_text())
                 if key == 'critical_percent' and target[key] >= target['warning_percent']:

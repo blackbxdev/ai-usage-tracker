@@ -16,6 +16,8 @@ from .providers.openrouter import ACTIVITY, DASHBOARD, OpenRouterProvider, activ
 from .readings import Readings
 from .ui import OnboardingDialog, SettingsDialog
 from .ui.indicator import Actions, Backend, Indicator
+from .updates.controller import Controller
+from .updates.installer import InstallerBridge, ManagedInstall
 from gi.repository import Gio, Gtk
 
 
@@ -62,14 +64,18 @@ def set_login(enabled: bool) -> None:
 
 
 class Desktop(Runtime):
-    def __init__(self, *, backend: Backend | None = None, deliver: Callable[[Alert], None] = notify) -> None:
+    def __init__(self, *, backend: Backend | None = None, deliver: Callable[[Alert], None] = notify,
+                 managed: ManagedInstall | None = None) -> None:
         self.router = OpenRouterProvider(get_key)
         self.codex = CodexProvider()
         super().__init__(adapters=(self.router, self.codex))
         self.deliver = deliver
         self.readings: Readings | None = None
         self.dialog: SettingsDialog | None = None
-        actions = Actions(lambda: self.scheduler.tick(force=True), self.settings, self.window.destroy, self.open_url)
+        self.updates = Controller(deliver, lambda url: Gio.AppInfo.launch_default_for_uri(url, None))
+        self.installer = InstallerBridge(self.updates, managed)
+        actions = Actions(lambda: self.scheduler.tick(force=True), self.settings, self.window.destroy, self.open_url,
+                          updates=self.updates, analytics=self.open_analytics)
         self.tray = Indicator(actions, backend=backend, approved_urls={'openrouter': {ACTIVITY.url, DASHBOARD.url}})
 
     def open_url(self, url: str) -> None:
@@ -112,7 +118,8 @@ class Desktop(Runtime):
     def settings(self) -> SettingsDialog:
         if self.dialog is None:
             dialog = SettingsDialog(dict(self.current), lambda data: self.apply(data, import_usage=dialog.imported),
-                                    test_provider=self.test_provider, save_key=save_key, migrate=migrate)
+                                    test_provider=self.test_provider, save_key=save_key, migrate=migrate,
+                                    updates=self.updates, installer=self.installer)
             self.dialog = dialog
             self.dialog.connect('destroy', self._dialog_closed)
             self.dialog.show_all()
@@ -155,7 +162,9 @@ class Desktop(Runtime):
     def _accept(self, sample: Snapshot) -> Snapshot:
         if self.readings is None:
             self.readings = Readings(self.deliver)
-        return self.readings.accept(sample, self.current)
+        view = self.readings.accept(sample, self.current)
+        super()._accept(sample)
+        return view
 
     def _draw(self) -> None:
         show = bool(self.current['general']['show_disconnected'])
