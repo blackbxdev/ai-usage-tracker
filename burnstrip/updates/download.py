@@ -4,6 +4,7 @@ from http.client import HTTPSConnection, HTTPException
 from time import monotonic
 from urllib.parse import urlsplit
 
+from . import keyless
 from .verification import ReleaseBundle, _signed_artifact
 from .versions import parse
 
@@ -46,7 +47,8 @@ def bundle(tag: str, pin: bytes) -> ReleaseBundle:
     parse(tag)
     name = f'burnstrip-{tag}.tar'
     try:
-        metadata = ReleaseBundle(fetch(name + '.json', 4096), fetch(name + '.sig', 64), name, io.BytesIO())
+        suffix, limit = ('.sigstore.json', keyless.LIMIT) if pin == keyless.POLICY else ('.sig', 64)
+        metadata = ReleaseBundle(fetch(name + '.json', 4096), fetch(name + suffix, limit), name, io.BytesIO())
         size, _ = _signed_artifact(tag, metadata, pin)
         return ReleaseBundle(metadata.manifest, metadata.signature, name, io.BytesIO(fetch(name, size)))
     except HTTPException as exc:

@@ -20,7 +20,9 @@ if command == '/usr/bin/systemd-run' or args[0] in ('stop', 'start'):
         raise SystemExit(0 if client.recv(16) == b'ok' else 1)
 elif args[0] == 'show':
     if '--value' in args:
-        fields.update(FragmentPath=str(unit), DropInPaths='', ActiveState='inactive', MainPID=str(os.getppid()))
+        drops = sorted(unit.with_suffix('.service.d').glob('*.conf'))
+        fields.update(FragmentPath=str(unit), DropInPaths=' '.join(map(str, drops)),
+                      ActiveState=os.getenv('FAKE_STATE', 'inactive'), MainPID=str(os.getppid()))
         print(fields[args[2]])
     else:
         print('ActiveState=active')

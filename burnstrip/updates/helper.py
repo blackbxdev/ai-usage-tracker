@@ -9,7 +9,8 @@ from pathlib import Path
 from time import monotonic
 
 from ..version import VERSION
-from . import download, verification
+from . import download, keyless, verification
+from .dependencies import configured
 from .release import archive, private_file
 from .transaction import Health, Result, Transaction, VerifiedStage
 from .transaction_store import Busy, Phase, Switch, UnsafeLayout, locked, opened
@@ -53,7 +54,7 @@ def seal(directory: Path, expected: bytes | None = None) -> None:
 def ctl(*args: str, timeout: float = 10) -> str:
     try:
         return subprocess.check_output(['/usr/bin/systemctl', '--user', *args],
-                                       text=True, timeout=timeout).strip()
+                                       text=True, timeout=timeout, stderr=subprocess.DEVNULL).strip()
     except subprocess.SubprocessError as exc:
         raise OSError('User manager unavailable') from exc
 
@@ -66,12 +67,9 @@ class UserService:
         return digest(directory) == private_file(self.root / (tag + '.sha256'))
 
     def dependencies(self, directory: Path) -> bool:
-        import gi
-        from PIL import Image
-        gi.require_version('Gtk', '3.0')
-        gi.require_version('AyatanaAppIndicator3', '0.1')
-        from gi.repository import Gtk, AyatanaAppIndicator3
-        return (all((Image, Gtk, AyatanaAppIndicator3)) and (directory / 'burnstrip/__main__.py').is_file()
+        configured(self.root).probe()
+        return ((directory / 'burnstrip/__main__.py').is_file()
+                and not ctl('show', '-p', 'DropInPaths', '--value', UNIT)
                 and ctl('show', '-p', 'WorkingDirectory', '--value', UNIT) == str(self.root / 'bootstrap')
                 and ctl('show', '-p', 'Type', '--value', UNIT) == 'notify')
 
@@ -133,6 +131,17 @@ def ready() -> bool:
     return False
 
 
+def installed_trust(root: Path) -> bytes:
+    if os.path.lexists(root / 'policy'):
+        if os.path.lexists(root / 'pin') or private_file(root / 'policy') != keyless.POLICY:
+            raise ValueError('Conflicting or invalid release policy')
+        return keyless.POLICY
+    pin = private_file(root / 'pin')
+    if len(pin) != 32:
+        raise ValueError('Invalid Ed25519 pin')
+    return pin
+
+
 def execute(root: Path, service: UserService, tag: str | None) -> Result:
     if not tag:
         return Result('cancelled', 'No confirmed release.')
@@ -141,7 +150,7 @@ def execute(root: Path, service: UserService, tag: str | None) -> Result:
         (root / 'progress').write_text(event)
 
     def prepare() -> VerifiedStage:
-        pin = private_file(root / 'pin')
+        pin = installed_trust(root)
         report('downloading')
         bundle = download.bundle(tag, pin)
         with bundle.stream:
@@ -163,7 +172,8 @@ class Independent:
 
     def trusted(self) -> bool:
         try:
-            return len(private_file(self.root / 'pin')) == 32
+            installed_trust(self.root)
+            return True
         except (OSError, ValueError):
             return False
 

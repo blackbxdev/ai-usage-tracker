@@ -1,0 +1,79 @@
+name: Prepare keyless draft
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: Approved full current main SHA
+        required: true
+        type: string
+      tag:
+        description: Approved stable vMAJOR.MINOR.PATCH
+        required: true
+        type: string
+
+permissions: {}
+concurrency:
+  group: prepare-stable
+  cancel-in-progress: false
+
+jobs:
+  regression:
+    if: >-
+      github.repository == 'blackbxdev/burnstrip' && github.event.repository.visibility == 'public' &&
+      github.actor == 'blackbxdev' && github.triggering_actor == 'blackbxdev' &&
+      github.run_attempt == '1' && github.ref == 'refs/heads/main' && github.sha == inputs.commit
+    permissions:
+      contents: read
+    uses: ./.github/workflows/offline.yml
+
+  check:
+    needs: regression
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: /usr/bin/python3 -EsB -m tools.prepare check
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  sign:
+    needs: check
+    environment: release-main
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      proof: ${{ steps.sign.outputs.proof }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: bash tools/verifier.sh
+      - id: sign
+        run: /usr/bin/python3 -EsB -m tools.prepare sign
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  draft:
+    needs: sign
+    environment: release-main
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: bash tools/verifier.sh
+      - run: /usr/bin/python3 -EsB -m tools.prepare draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PROOF: ${{ needs.sign.outputs.proof }}
