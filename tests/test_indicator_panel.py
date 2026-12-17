@@ -1,5 +1,6 @@
 import os
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
@@ -11,6 +12,8 @@ from PIL import Image
 
 from burnstrip.config import default_config
 from burnstrip.contracts import LinkAction, MenuLine, Snapshot, StripValue
+from burnstrip.monitoring import Quota, Window
+from burnstrip.providers.codex import CodexSnapshot
 from burnstrip.ui.indicator import Actions, Indicator
 from burnstrip.ui.strip import StripRenderer
 from gi.repository import Gtk
@@ -39,8 +42,80 @@ class IndicatorTests(unittest.TestCase):
         self.url = 'https://example.invalid/dashboard'
         actions = Actions(lambda: self.calls.append('refresh'), lambda: self.calls.append('settings'),
                           lambda: self.calls.append('quit'), self.calls.append)
-        self.indicator = Indicator(actions, backend=self.panel, approved_urls={'third': {self.url}})
+        self.indicator = Indicator(actions, backend=self.panel,
+                                   approved_urls={'third': {self.url}, 'openrouter': {self.url}})
         self.addCleanup(self.indicator.close)
+
+    def compact(self) -> None:
+        self.indicator.actions = replace(self.indicator.actions, analytics=lambda: self.calls.append('analytics'))
+        self.config['providers']['openrouter']['enabled'] = True
+        self.config['providers']['codex']['enabled'] = True
+
+    def labels(self) -> list[str]:
+        return [item.get_label() for item in self.panel.menu.get_children() if item.get_label()]
+
+    def test_compact_readings_and_actions(self) -> None:
+        self.compact()
+        router = Snapshot(StripValue('$42.75', 'OpenRouter balance'), (
+            MenuLine('OpenRouter'), MenuLine('Balance: $42.75'), MenuLine('Key usage: $8'),
+            MenuLine('Rate: $0.25/min · rolling $0.20/min'), MenuLine('Updated: Tue 12:00'),
+            MenuLine('Today (UTC): $2.50 (since Tue 09:00)')), (LinkAction('Dashboard', self.url),))
+        codex = Snapshot(StripValue('74%', 'Codex weekly allowance remaining: 74%'), (
+            MenuLine('Session (5h): 38% remaining'), MenuLine('Resets: Tue 13:00'),
+            MenuLine('Weekly (7d): 74% remaining'), MenuLine('Resets: Fri 10:00'),
+            MenuLine('Codex credits: unlimited')))
+        self.indicator.update({'codex': codex, 'openrouter': router}, self.config)
+        self.assertEqual(self.labels(), [
+            'OpenRouter balance: $42.75', 'Today (UTC): $2.50 (since Tue 09:00)', 'Burn rate: $0.25/min',
+            'Codex', 'Session (5h): 38% remaining · Resets: Tue 13:00',
+            'Weekly (7d): 74% remaining · Resets: Fri 10:00',
+            'Open Analytics', 'Refresh Now', 'Open Settings', 'Quit'])
+        self.assertEqual(self.calls, [])
+        for label in self.labels()[-4:]:
+            self.panel.items()[label].activate()
+        self.assertEqual(self.calls, ['analytics', 'refresh', 'settings', 'quit'])
+        with Image.open(self.panel.path) as image:
+            self.assertEqual(image.height, 22)
+
+    def test_compact_stale_and_unavailable(self) -> None:
+        self.compact()
+        failed = (MenuLine('Refresh failed'),)
+        self.indicator.update({'openrouter': Snapshot(StripValue('$4', 'Balance', True), failed),
+                               'codex': Snapshot(StripValue('!', 'Unavailable'), failed)}, self.config)
+        self.assertEqual(self.labels()[:-4], ['OpenRouter balance: $4 · Stale — refresh failed',
+                                             'Codex: Refresh failed'])
+
+    def test_compact_alert_and_reset_stay_with_their_windows(self) -> None:
+        self.compact()
+        quota = Quota(100, 'sample', (Window(18000, 5), Window(604800, 74)))
+        codex = CodexSnapshot(StripValue('74%', 'Weekly remaining'), (
+            MenuLine('Session (5h): 5% remaining'), MenuLine('Weekly (7d): 74% remaining'),
+            MenuLine('Resets: Fri 10:00')), quota=quota, resets=((2, 200),))
+        self.indicator.update({'codex': codex}, self.config)
+        self.assertIn('Session (5h): 5% remaining · Critical', self.labels())
+        self.assertIn('Weekly (7d): 74% remaining · Resets: Fri 10:00', self.labels())
+
+    def test_compact_shared_warning_and_demo_allowance(self) -> None:
+        self.compact()
+        warning = MenuLine('Cannot save cooldowns; using memory until restart.')
+        self.config['providers']['codex']['metric'] = 'session'
+        self.indicator.update({
+            'openrouter': Snapshot(StripValue('$8', 'Balance', True), (MenuLine('Rate: $2/min'), warning)),
+            'codex': Snapshot(StripValue('38%', 'Codex session allowance remaining'), (warning,))}, self.config)
+        self.assertEqual(self.labels().count(warning.text), 1)
+        self.assertIn('High burn rate: $2/min', self.labels())
+        self.assertIn('Session: 38% remaining', self.labels())
+
+    def test_fallback_retains_details_and_dashboard_without_duplicate_heading(self) -> None:
+        self.config['providers']['openrouter']['enabled'] = True
+        router = Snapshot(StripValue('$8', 'Balance'), (MenuLine('OpenRouter'), MenuLine('Key usage: $2')),
+                          (LinkAction('Dashboard', self.url),))
+        self.indicator.update({'openrouter': router}, self.config)
+        self.assertEqual(self.labels().count('OpenRouter'), 1)
+        self.assertIn('Key usage: $2', self.labels())
+        self.assertNotIn('Open Analytics', self.labels())
+        self.panel.items()['Dashboard'].activate()
+        self.assertEqual(self.calls, [self.url])
 
     def test_disabled_views_cannot_leak_and_actions_remain_available(self) -> None:
         self.indicator.update({'codex': Snapshot(StripValue('!', 'ignored'))}, self.config)

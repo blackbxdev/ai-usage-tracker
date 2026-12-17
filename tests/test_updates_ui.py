@@ -9,7 +9,7 @@ if os.environ.get('BURNSTRIP_TEST_XVFB') != '1':
 from burnstrip.config import default_config
 from burnstrip.ui import SettingsDialog
 from burnstrip.ui.indicator import Actions, Indicator
-from burnstrip.ui.updates import UpdateSnapshot
+from burnstrip.ui.updates import InstallState, UpdateSnapshot
 from gi.repository import Gtk
 from tests.test_indicator_panel import Panel
 
@@ -50,6 +50,95 @@ class FakeUpdates:
         self.publish(available=False, status='deferred', can_remind=False)
 
 
+class FakeInstaller:
+    def __init__(self) -> None:
+        self.state = InstallState(target='v1.2.0')
+        self.calls: list[str] = []
+        self.callbacks: list[Callable[[], None]] = []
+        self.accept = True
+
+    def snapshot(self) -> InstallState:
+        return self.state
+
+    def subscribe(self, callback: Callable[[], None]) -> Callable[[], None]:
+        self.callbacks.append(callback)
+        return lambda: self.callbacks.remove(callback)
+
+    def publish(self, state: InstallState) -> None:
+        self.state = state
+        for callback in self.callbacks.copy():
+            callback()
+
+    def start(self, tag: str) -> bool:
+        self.calls.append(tag)
+        if self.accept:
+            self.publish(InstallState(busy=True, message='Verifying…'))
+        return self.accept
+
+
+class InstallerTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.controller = FakeUpdates()
+        self.controller.publish(status='available', latest='v1.2.0', available=True)
+        self.installer = FakeInstaller()
+        self.dialog = SettingsDialog(dict(default_config()), self.fail, updates=self.controller, installer=self.installer)
+        self.addCleanup(self.dialog.destroy)
+        self.dialog.show_all()
+        self.dialog.stack.set_visible_child_name('updates')
+        self.page = self.dialog.updates_page
+
+    def open_prompt(self) -> Gtk.MessageDialog:
+        self.page.install.clicked()
+        prompt = self.page.confirmation
+        assert prompt is not None
+        return prompt
+
+    def test_cancel(self) -> None:
+        prompt = self.open_prompt()
+        self.assertIn('1.1.0', prompt.props.text)
+        self.assertIn('v1.2.0', prompt.props.text)
+        prompt.response(Gtk.ResponseType.CANCEL)
+        self.assertFalse(self.installer.calls)
+
+    def test_changed_target_invalidates_prompt(self) -> None:
+        self.open_prompt()
+        self.controller.publish(latest='v1.3.0')
+        self.assertIsNone(self.page.confirmation)
+        self.assertFalse(self.page.install.get_visible())
+        self.assertIn('manual', self.page.progress.get_text())
+        self.assertFalse(self.installer.calls)
+
+    def test_confirmation_rechecks_availability(self) -> None:
+        prompt = self.open_prompt()
+        self.installer.state = InstallState(busy=True)
+        prompt.response(Gtk.ResponseType.ACCEPT)
+        self.assertFalse(self.installer.calls)
+
+    def test_only_newer_stable_targets(self) -> None:
+        for tag in ('v1.1.0', 'v1.0.9', 'v1.3.0-alpha', 'v01.2.0'):
+            self.controller.publish(latest=tag)
+            self.installer.publish(InstallState(target=tag))
+            self.assertFalse(self.page.install.get_visible())
+
+    def test_progress_history_and_cleanup(self) -> None:
+        self.open_prompt().response(Gtk.ResponseType.ACCEPT)
+        self.page.install.clicked()
+        self.assertIsNone(self.page.confirmation)
+        self.assertEqual(self.installer.calls, ['v1.2.0'])
+        self.assertFalse(self.page.check.get_sensitive())
+        self.assertIn('Verifying', self.page.progress.get_text())
+        self.installer.publish(InstallState(history=('v1.2.0 rolled back',)))
+        self.assertTrue(self.page.details.get_visible())
+        self.assertIn('rolled back', self.page.history.get_text())
+        self.dialog.destroy()
+        self.assertFalse(self.installer.callbacks)
+
+    def test_refusal_shows_manual_steps(self) -> None:
+        self.installer.accept = False
+        self.open_prompt().response(Gtk.ResponseType.ACCEPT)
+        self.assertIn('manual', self.page.progress.get_text())
+
+
 class UpdatesTests(unittest.TestCase):
     def setUp(self) -> None:
         self.controller = FakeUpdates()
@@ -64,6 +153,27 @@ class UpdatesTests(unittest.TestCase):
         self.addCleanup(self.dialog.destroy)
         self.dialog.show_all()
         self.page = self.dialog.updates_page
+
+    def test_updates_layout_survives_show_all(self) -> None:
+        self.dialog.stack.set_visible_child_name('updates')
+        self.dialog.show_all()
+        self.assertFalse(self.dialog.preview.get_parent().get_visible())
+        for button in (self.page.view, self.page.skip, self.page.remind, self.page.install):
+            self.assertFalse(button.get_visible())
+        self.assertGreaterEqual(self.page.notes.get_parent().get_min_content_height(), 220)
+        self.dialog.stack.set_visible_child_name('appearance')
+        self.assertTrue(self.dialog.preview.get_parent().get_visible())
+
+    def test_markdown_is_native_text(self) -> None:
+        literal = '<img src="https://example.invalid"> ![x](file:///tmp/x)'
+        self.controller.publish(notes='## Changes\n- **Fix** _now_ `x`\n1. Test\n```sh\n**raw**\n```\n' + literal)
+        buf = self.page.notes.get_buffer()
+        text = buf.get_text(*buf.get_bounds(), True)
+        self.assertEqual(text, 'Changes\n• Fix now x\n1. Test\n**raw**\n' + literal)
+        for word, tag in [('Changes', 'heading'), ('Fix', 'strong'), ('now', 'emphasis'),
+                          ('x\n', 'code'), ('Test', 'list'), ('**raw**', 'code')]:
+            tags = buf.get_iter_at_offset(text.index(word)).get_tags()
+            self.assertIn(tag, [t.props.name for t in tags])
 
     def test_manual_check_with_automatic_off(self) -> None:
         self.assertIn('Never', self.page.checked.get_text())

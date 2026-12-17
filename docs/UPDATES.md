@@ -1,13 +1,15 @@
 # Burnstrip updates
 
-The v1.1.0 candidate is **notification only**: Burnstrip checks release metadata but does not download or install software.
-The v1.2.0 proposal below needs separate approval.
+The 1.2.0 testing candidate checks release metadata but **checkout upgrades are manual**.
+The launcher created by `install.sh` is unmanaged, and this tree has no trusted release pin.
+The signed installation path below runs only with injected test components.
 
 ## Moving from v1.0 manually
 
 The first upgrade is manual because v1.0 has no update checker.
 Wait until the owner publishes the intended stable release in `blackbxdev/burnstrip`.
-The example below targets `v1.1.0` exactly, not the latest commit on a branch.
+The example below targets `v1.2.0` exactly, not the latest commit on a branch.
+For a later upgrade, substitute the intended published stable tag throughout.
 
 1. Review the [prerequisites](../README.md#prerequisites) and choose **Quit**.
 2. Open the checkout used by the [launcher](../README.md#install-update-or-uninstall), not a development copy.
@@ -16,22 +18,22 @@ The example below targets `v1.1.0` exactly, not the latest commit on a branch.
 4. Once the stable tag is published, run the following as your desktop user, without `sudo`:
 
    ```sh
-   git fetch origin tag v1.1.0 &&
-   git switch --detach refs/tags/v1.1.0 &&
+   git fetch origin tag v1.2.0 &&
+   git switch --detach refs/tags/v1.2.0 &&
    ./install.sh
    ```
 
 5. Stop on any error rather than forcing a checkout or replacing an existing tag.
    Keep the checkout in place because the [service](../packaging/burnstrip.service.in) runs from it.
-6. Reopen **Burnstrip** from the application menu and confirm **Settings → Updates** shows `1.1.0` installed and your provider settings are intact.
+6. Reopen **Burnstrip** from the application menu and confirm **Settings → Updates** shows `1.2.0` installed and your provider settings are intact.
 
 The [installer](../install.sh) refreshes the launcher and service, not dependencies.
 For terminal-only use, omit the installer and its preceding `&&`, then restart with `python3 -m burnstrip` from the checkout.
 Selecting a tag does not verify a release signature.
 
-## v1.1.0 candidate: checking for updates
+## Checking for updates
 
-Open **Settings → Updates** to compare the installed and latest stable versions, see the last check and read plain-text notes.
+Open **Settings → Updates** to compare the installed and latest stable versions, see the last check and read release notes.
 When an update is available, the panel menu also offers a shortcut to this tab without changing the 22 px toolbar.
 The [Updates tab](../burnstrip/ui/updates.py) shows **Unknown** until the first successful check.
 **Last checked** records the last completed attempt, including failures.
@@ -73,16 +75,17 @@ The checker rejects drafts, prereleases and [tags](../burnstrip/updates/versions
 The controller compares the three numbers in order, so `v1.10.0` is newer than `v1.9.0`.
 Only a newer version counts as an update.
 The browser link uses `https://github.com/blackbxdev/burnstrip/releases/tag/` plus the validated tag, never a supplied URL.
-Burnstrip neither renders markup nor runs commands from release notes.
+The [notes renderer](../burnstrip/ui/markdown.py) styles headings, lists, emphasis and code with fixed GTK text tags.
+It does not interpret HTML, activate links, fetch images or run commands.
 
 The [private cache](../burnstrip/updates/state.py) stores the last attempt, last success, tag, up to 64 KiB of notes, retry deadline, notified and skipped versions and reminder state in `$XDG_STATE_HOME/burnstrip/updates.json` (normally `~/.local/state/burnstrip/updates.json`).
 Burnstrip ignores malformed state and adjusts future check timestamps if the clock moves backward.
 If the cache cannot be saved, choices and notification suppression may not survive a restart.
 See [Security and privacy](../SECURITY.md) for existing data locations.
 
-## Maintainer checklist for v1.1.0
+## Maintainer checklist for v1.2.0
 
-- [ ] Set `VERSION = '1.1.0'` in `burnstrip/version.py` and derive the expected tag `v1.1.0` by adding `v` once.
+- [ ] Confirm `VERSION = '1.2.0'` in `burnstrip/version.py` and derive the expected tag `v1.2.0` by adding `v` once.
 - [ ] Check the installed version without Git or a `.git` directory and reconcile version references, install examples and privacy disclosures with the candidate.
 - [ ] Cross-review the checker, runtime, UI, tests and documentation against the same candidate.
 - [ ] Use fake time and transport to test stable ordering, invalid responses, rate limits, scheduling, restart suppression, reminder expiry, mute and demo isolation.
@@ -93,33 +96,39 @@ See [Security and privacy](../SECURITY.md) for existing data locations.
 - [ ] Leave manual merges to @blackbxdev and require separate owner approval for publication.
 - [ ] Before announcing availability, confirm the release tag matches the approved `main` commit and the matching GitHub release is stable, not a draft or prerelease, and selected as latest.
 
-## v1.2.0 design only: signed installation and rollback
+## Signed installation and rollback in offline tests
 
-Do not implement this proposal without separate approval.
-Never install unattended, request `sudo` or treat a successful metadata check as permission to execute code.
+The [GTK integration tests](../tests/test_candidate_gtk.py) supply a temporary managed root, fake service, synthetic release bundle and test-only pin.
+The [bridge](../burnstrip/updates/installer.py) never infers trust from the checkout, environment, metadata or artifact.
+Without a managed adapter or pin the page offers manual steps instead of **Update & Restart**.
+There is no automatic installation, production artifact transport, service adapter or independent restart helper.
 
-### Proposed transaction
+### Test transaction
 
 1. Show the installed and exact target versions and require explicit confirmation for that target.
    If the target changes, cancel and ask again.
-2. Lock the operation and accept only a supported, clean, user-owned installation with enough space for staging and rollback.
+2. Lock the private, user-owned root and check `current` points to `releases/<installed tag>` and the service confirms a clean tree.
    Otherwise leave it untouched and offer manual instructions.
-3. Verify a signed manifest against a previously trusted release key, not a key supplied by the download.
+3. Use [Ed25519 verification](../burnstrip/updates/verification.py) from `python3-cryptography` on the exact UTF-8 JSON manifest bytes with a detached signature and a previously pinned key.
    Bind the repository, exact newer stable tag, artifact name, size and digest to the signature.
    Verify the downloaded bytes before extraction or execution.
-4. Stage in a separate private directory and reject paths or links that escape it.
-   Check runtime and desktop dependencies before switching, without installing packages.
+4. Accept only a matching SHA-256 digest and size up to 32 MiB for `burnstrip-<tag>.tar`.
+   Stage regular files and directories from plain USTAR in a private directory, rejecting links, unsafe paths and existing targets.
+   Check the staged tree, a 1 MiB free-space reserve and service-reported dependencies before switching, without installing packages.
 5. Retain the old installation and launcher target and keep settings, usage, icons, keyring entries and login preferences intact.
    Record the pending switch durably before stopping the old process and atomically selecting the staged version.
-6. Restart as the desktop user and require the expected version and a responsive UI within a bounded time, independent of provider connectivity.
+6. Require the fake service to report the expected version and a responsive UI within 30 seconds, independent of provider connectivity.
    Mark success only after both checks pass.
-7. On failure or an interrupted switch, restore the previous target and restart it once.
+7. On switch failure, the [transaction](../burnstrip/updates/transaction.py) attempts to restore the previous target and restart it once.
+   Tests call `recover()` separately for interrupted switches with pending restart permission.
    If that fails, stop retrying, retain both copies and show manual recovery steps for the last known good version.
-   Keep private history of timestamps, versions, outcome and rollback status without credentials or provider data.
+   The private [transaction log](../burnstrip/updates/transaction_store.py) retains up to 64 timestamped version and phase records under the test root.
+   The GTK page shows up to ten outcomes from this session only.
 
-### Open decisions before approval
+### Remaining production requirements
 
-- Which signing format, trust bootstrap, rotation and revocation process will the owner support?
+- Who will provision the release pin independently and manage rotation and revocation?
+- How will a separate helper obtain bounded artifacts, validate whole trees, supervise startup, enforce timeouts and trigger recovery outside the stopped service?
 - Which installation layouts qualify, and how will existing checkout-based launchers opt in?
 - What health deadline, rollback retention and history limits are appropriate?
 - How will incompatible data migrations be prevented or reversed before the old version restarts?
@@ -131,10 +140,10 @@ Use synthetic fixtures, temporary homes, fake time, transport, signature results
 | Injected failure | Required result |
 | --- | --- |
 | Canceled confirmation, changed target, concurrent attempt or dirty checkout | No switch or unattended retry. |
-| Missing signature, untrusted or revoked signer, wrong tag, stale version or altered bytes | Reject before extraction or execution. |
+| Missing signature, untrusted signer, wrong tag, stale version or altered bytes | Reject before extraction or execution. |
 | Truncated download, unsafe archive path, low disk space or missing dependency | Keep the old installation active and preserve user data. |
 | Crash immediately before or after switching | Recover from the pending record without switching twice. |
 | Restart failure, wrong reported version or health timeout | Restore the previous target and verify the old version starts. |
 | Rollback restart also fails | Stop, retain recovery files and report manual recovery without exposing secrets. |
 
-Last verified: 2026-12-17 at `1.1.0` (candidate source, not a published release).
+Last verified: 2026-12-17 at `1.2.0` (candidate source, not a published release).

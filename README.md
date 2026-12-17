@@ -13,7 +13,7 @@ Open the menu to check spending per minute, usage totals and reset times.
 
 <img src="assets/showcase/panel-v1.png" width="302" alt="OpenRouter balance of $42.75 and 74% of the weekly Codex allowance remaining">
 
-All screenshots use sample data.
+All screenshots show v1.0 with sample data.
 The menu example omits local usage totals.
 [Try the offline demo](#quickstart-try-the-offline-demo) or [install v1.0.0](#install-update-or-uninstall).
 
@@ -22,6 +22,10 @@ The menu example omits local usage totals.
 | <img src="assets/showcase/menu-v1.png" width="390" alt="Usage menu with spending rates, allowance and reset times"> | <img src="assets/showcase/setup-v1.png" width="420" alt="First-run setup with separate OpenRouter and Codex controls"> |
 
 ## Quickstart: try the offline demo
+
+Testing the **1.2.0 candidate** from this tree?
+Run `python3 -m burnstrip --demo` here and select **Open Analytics** to explore the sample readings in memory.
+Provider links are disabled in demo Analytics.
 
 These instructions target [v1.0.0](https://github.com/blackbxdev/burnstrip/tree/v1.0.0).
 Use `main` for stable updates and [contribute](CONTRIBUTING.md) through the default branch, `develop`.
@@ -68,9 +72,8 @@ Never paste the key into a settings file or a bug report.
 
 The [OpenRouter adapter](burnstrip/providers/openrouter.py) reads credits and key usage every 30 seconds by default.
 The strip shows the balance, not the key limit.
-The menu shows the latest spending rate and a five-minute rolling rate by default after two comparable readings.
+In 1.2 the compact menu shows the latest spending rate after two comparable readings.
 The local daily total starts at the baseline time shown in the menu, not necessarily midnight.
-An asterisk marks a partial local key total measured from the first check.
 The optional workspace ID selects the **Daily Activity** link, not a filter on the balance.
 
 ### Codex
@@ -95,10 +98,20 @@ Migration from OpenRouter Lens is optional.
 Choose **Import Lens settings and usage** during setup or under **General**, review the draft, then save to import missing usage baselines.
 See [Security and privacy](SECURITY.md) for file locations and what stays on disk.
 
-### Update checks in the v1.1.0 candidate
+### Local Analytics in the 1.2.0 candidate
+
+Choose **Open Analytics** in the panel menu for an overview, OpenRouter key usage and Codex allowance charts.
+Choose **24h**, **7d** or **30d** to change the chart range.
+Gaps mean no reading, not zero usage.
+Local spending covers only the observed interval; a next-day projection appears only with enough recent data.
+The [history](burnstrip/analytics/__init__.py) uses accepted polls, not connection tests, and needs no extra requests.
+OpenRouter dashboard and activity links are in Analytics.
+
+### Update checks in the 1.2.0 candidate
 
 In normal mode, Burnstrip checks GitHub for stable releases every 24 hours by default, even with both providers off.
-It never installs updates.
+The checkout shows formatted release notes and [manual upgrade instructions](docs/UPDATES.md).
+It cannot install updates: no managed launcher or trusted release key ships with this candidate.
 To opt out, clear **Open Settings → Updates → Check automatically** and click **Save**.
 Muting notifications does not stop checks, and **Check Now** still works with automatic checks off.
 Burnstrip saves the latest release notes, check times and notification choices in [local update state](SECURITY.md#what-stays-on-your-computer) (`updates.json`).
@@ -136,7 +149,7 @@ Open **Burnstrip** from the application menu, then use **Open Settings → Gener
 If only terminal startup works, check that the service can find Python, its desktop dependencies and any enabled provider tools.
 
 v1.0.0 has no update checker.
-Once the stable v1.1.0 tag is published, follow the [manual upgrade steps](docs/UPDATES.md#moving-from-v10-manually) to install that exact version.
+Follow the [manual upgrade steps](docs/UPDATES.md#moving-from-v10-manually) only after the target stable release is published.
 To stay on v1.0.0, skip the following update commands.
 To move to the latest `main`, choose **Quit**, run these commands from a clean checkout and reopen the launcher:
 
@@ -169,4 +182,4 @@ The bundled OpenRouter and Codex favicons belong to OpenRouter and OpenAI, respe
 Their inclusion does not imply endorsement or grant rights to the artwork.
 See [Artwork and credits](docs/BRANDING.md) for details.
 
-Last verified: 2026-12-17 at `v1.0.0` (install examples) and the `1.1.0` candidate (update checks).
+Last verified: 2026-12-17 at `v1.0.0` (install examples) and the `1.2.0` candidate (local source).

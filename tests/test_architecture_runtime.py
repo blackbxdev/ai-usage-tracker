@@ -193,7 +193,8 @@ class TrayTests(Isolated):
                      'save_key': self.desktop.save_key, 'migrate': self.desktop.migrate}
             self.assertEqual(onboarding.call_args.kwargs, hooks)
             self.assertIsNotNone(self.runtime.updates)
-            self.assertEqual(settings.call_args.kwargs, {**hooks, 'updates': self.runtime.updates})
+            self.assertEqual(settings.call_args.kwargs, {**hooks, 'updates': self.runtime.updates,
+                                                         'installer': self.runtime.installer})
         data = config.default_config()
         data['general']['launch_on_login'] = True
         self.runtime.apply(data)

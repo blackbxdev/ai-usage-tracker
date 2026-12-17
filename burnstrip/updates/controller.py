@@ -52,6 +52,7 @@ class Controller:
         self._listeners: set[Callback] = set()
         self._closed = False
         self._busy = False
+        self._installing = False
         self._automatic = False
         self._alerts = False
         self._interval = DAY
@@ -93,7 +94,7 @@ class Controller:
         newer = self._newer()
         skipped = newer and state.skipped == state.tag
         deferred = newer and state.remind_at > self._clock()
-        available = newer and not skipped and not deferred
+        available = newer and not skipped and not deferred and not self._installing
         can_remind = available and not self._closed and not self._busy and state.reminded != state.tag
         retry_at = self._retry_at()
         status = 'available' if newer else 'current'
@@ -110,7 +111,26 @@ class Controller:
         url = f'https://github.com/blackbxdev/burnstrip/releases/tag/{state.tag}' if state.tag else ''
         return Snapshot(installed=self._installed, latest=state.tag, notes=state.notes, url=url,
                         status=status, last_checked=state.last_checked, available=available, can_remind=can_remind,
-                        can_check=not self._closed and not self._busy and retry_at is None, retry_at=retry_at)
+                        can_check=not self._closed and not self._busy and not self._installing and retry_at is None,
+                        retry_at=retry_at)
+
+    def begin_install(self, tag: str, worker: Callback) -> bool:
+        state = self.snapshot()
+        if (not state['can_check'] or not state['available'] or state['status'] != 'available'
+                or tag != state['latest']):
+            return False
+        self._installing = True
+        self._pool.submit(worker)
+        self._changed()
+        return True
+
+    def finish_install(self, installed_tag: str | None) -> None:
+        if installed_tag is not None and self._installing and installed_tag == self._state.tag:
+            self._version = self._parse(installed_tag)
+            self._installed = installed_tag[1:]
+        self._installing = False
+        if not self._closed:
+            self._changed()
 
     def view_release(self) -> None:
         if not self._closed and self._state.tag:
@@ -120,7 +140,7 @@ class Controller:
                 return
 
     def skip(self) -> None:
-        if not self._closed and self._newer():
+        if not self._closed and not self._installing and self._newer():
             self._commit(replace(self._state, skipped=self._state.tag, remind_at=0))
 
     def remind_later(self) -> None:
@@ -179,7 +199,7 @@ class Controller:
         self._begin(None)
 
     def _begin(self, generation: int | None) -> None:
-        if self._closed or self._busy or self._retry_at() is not None:
+        if self._closed or self._busy or self._installing or self._retry_at() is not None:
             return
         self._busy = True
 

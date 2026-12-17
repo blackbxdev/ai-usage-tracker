@@ -18,7 +18,7 @@ For migration tests, create sample Lens files in a temporary home rather than co
 
 ## Run the tests offline
 
-Use the [demo prerequisites](README.md#prerequisites) plus `fonts-ubuntu`, `xvfb` and `xauth`.
+Use the [demo prerequisites](README.md#prerequisites) plus `fonts-ubuntu`, `xvfb`, `xauth` and `python3-cryptography` for the offline Ed25519 tests on Ubuntu 24.04.
 Run from the repository root:
 
 ```sh
@@ -104,4 +104,4 @@ You retain ownership of your work.
 Submission does not assign your rights or automatically authorize relicensing under different terms.
 Anyone who needs permission from you or another rights holder to use a different license must obtain it separately in writing.
 
-Last verified: 2026-12-16 at `v1.0.0`.
+Last verified: 2026-12-17 at `1.2.0` (candidate test prerequisites).

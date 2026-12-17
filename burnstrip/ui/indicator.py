@@ -12,6 +12,7 @@ from gi.repository import Gtk
 
 from ..config import Config
 from ..contracts import Snapshot, StripValue
+from .compact_menu import compact_rows, shared_warning
 from .dialogs import SettingsDialog
 from .fields import PROVIDERS
 from .strip import IconCache, StripRenderer
@@ -27,6 +28,7 @@ class Actions:
     quit: Callback
     open_url: Callable[[str], object] | None = None
     updates: Updates | None = None
+    analytics: Callback | None = None
 
 
 class Backend(Protocol):
@@ -150,23 +152,34 @@ class Indicator:
         path = self.cache.save(self.renderer.render(values, config['appearance']))
         menu = Gtk.Menu()
         descriptions = []
+        warnings: dict[str, None] = {}
         for key, view in visible.items():
             name = PROVIDERS.get(key, key)
             detail = f'{view.strip.description}: {view.strip.text}'
             descriptions.append(f'{name} {detail}')
-            self._item(menu, name)
-            if not view.menu:
-                self._item(menu, detail)
             for line in view.menu:
-                self._item(menu, line.text)
-            for link in view.links:
-                if self.actions.open_url and link.url in self.approved.get(key, ()):
-                    self._item(menu, link.label, partial(self.actions.open_url, link.url))
+                if shared_warning(line.text):
+                    warnings[line.text] = None
+            if self.actions.analytics is not None:
+                for text in compact_rows(key, view, config):
+                    self._item(menu, text)
+            else:
+                self._item(menu, name)
+                lines = [line.text for line in view.menu if line.text != name and line.text not in warnings]
+                for text in lines or [detail]:
+                    self._item(menu, text)
+                for link in view.links:
+                    if self.actions.open_url and link.url in self.approved.get(key, ()):
+                        self._item(menu, link.label, partial(self.actions.open_url, link.url))
             menu.append(Gtk.SeparatorMenuItem())
         if not visible:
             descriptions.append('Burnstrip: no providers to display')
             self._item(menu, descriptions[0])
             menu.append(Gtk.SeparatorMenuItem())
+        for warning in warnings:
+            self._item(menu, warning)
+        if self.actions.analytics is not None:
+            self._item(menu, 'Open Analytics', self.actions.analytics)
         self._item(menu, 'Refresh Now', self.actions.refresh)
         if self.actions.updates is not None:
             self._watch_updates(menu, self.actions.updates)

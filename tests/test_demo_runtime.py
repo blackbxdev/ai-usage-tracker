@@ -90,14 +90,14 @@ class RuntimeTests(TestCase):
                     return True
                 self.assertEqual(runtime.strip.get_pixbuf().get_height(), 22)
                 if not edited:
-                    self.assertIn('weekly', runtime.details.get_text())
+                    self.assertIn('Weekly: 74%', runtime.details.get_text())
                     dialog = runtime.settings()
                     dialog.fields['codex.metric'].set_active_id('session')
                     dialog.fields['openrouter.enabled'].set_active(False)
                     dialog.response(Gtk.ResponseType.OK)
                     edited = True
                     return True
-                self.assertIn('session', runtime.details.get_text())
+                self.assertIn('Session: 38%', runtime.details.get_text())
                 self.assertEqual(list(runtime.scheduler.views()), ['codex'])
                 runtime.window.destroy()
                 return False
