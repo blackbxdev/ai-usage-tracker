@@ -1,5 +1,6 @@
 import atexit
-from ctypes import CDLL
+from ctypes import CDLL, c_char_p
+from os import fsencode
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import sys
@@ -33,7 +34,14 @@ def load_native(deps: Dependencies):
         for path in libraries:
             name, _, suffix = path.name.partition('.so.')
             (Path(scoped.name) / f'{name}.so.{suffix.split(".")[0]}').symlink_to(path)
-        repo.prepend_library_path(scoped.name)
+        if hasattr(repo, 'prepend_library_path'):
+            repo.prepend_library_path(scoped.name)
+        else:
+            # Ubuntu 24.04's PyGObject does not expose this GIRepository 1.0 API.
+            prepend = CDLL('libgirepository-1.0.so.1').g_irepository_prepend_library_path
+            prepend.argtypes = [c_char_p]
+            prepend.restype = None
+            prepend(fsencode(scoped.name))
     if types:
         # Only expose this one file, even when the local directory also ships GTK.
         with TemporaryDirectory(dir=Path.home()) as tmp:
