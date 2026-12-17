@@ -29,7 +29,7 @@ class State:
             # A read-only state directory must not interrupt provider polling.
             return
 
-    def adjusted(self, now: int) -> State:
+    def adjusted(self, now: int) -> 'State':
         """Rebase future observations after a backwards wall-clock jump."""
         checked = self.last_checked
         result = self
