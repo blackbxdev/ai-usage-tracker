@@ -3,12 +3,13 @@ from ctypes import CDLL, c_char_p
 from os import fsencode
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from types import ModuleType
 import sys
 
 from .dependencies import Dependencies, TYPE
 
 
-def load_panel(deps: Dependencies) -> None:
+def load_panel(deps: Dependencies) -> ModuleType:
     """Load only the requested namespace and named libraries, not global search paths."""
     import gi
     from PIL import Image
@@ -18,6 +19,7 @@ def load_panel(deps: Dependencies) -> None:
     panel = load_native(deps)
     if not all((Gtk, Image, panel.Indicator.new)):
         raise ImportError
+    return panel
 
 
 def load_native(deps: Dependencies):

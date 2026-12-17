@@ -1,6 +1,6 @@
 # Burnstrip updates
 
-The 1.3.1 testing candidate checks release metadata but **checkout upgrades are manual**.
+The 1.3.2 testing candidate checks release metadata but **checkout upgrades are manual**.
 The launcher created by `install.sh` is unmanaged. No trust mode is selected by default.
 You can opt into [managed updates](#managed-updates) separately.
 
@@ -83,9 +83,9 @@ Burnstrip ignores malformed state and adjusts future check timestamps if the clo
 If the cache cannot be saved, choices and notification suppression may not survive a restart.
 See [Security and privacy](../SECURITY.md) for existing data locations.
 
-## Maintainer checklist for v1.3.1
+## Maintainer checklist for v1.3.2
 
-- [ ] Confirm `VERSION = '1.3.1'` in `burnstrip/version.py` and derive the expected tag `v1.3.1` by adding `v` once.
+- [ ] Confirm `VERSION = '1.3.2'` in `burnstrip/version.py` and derive the expected tag `v1.3.2` by adding `v` once.
 - [ ] Check the installed version without Git or a `.git` directory and reconcile version references, install examples and privacy disclosures with the candidate.
 - [ ] Cross-review the checker, runtime, UI, tests and documentation against the same candidate.
 - [ ] Use fake time and transport to test stable ordering, invalid responses, rate limits, scheduling, restart suppression, reminder expiry, mute and demo isolation.
@@ -251,12 +251,12 @@ On the isolated signing machine use a reviewed, clean checkout of the exact appr
 Use a new output directory outside the checkout and enter the passphrase at the prompt.
 
 ```sh
-/usr/bin/python3 -EsB -m burnstrip.updates.release v1.3.1 /offline/burnstrip-keys/release.pem /offline/out-v1.3.1
+/usr/bin/python3 -EsB -m burnstrip.updates.release v1.3.2 /offline/burnstrip-keys/release.pem /offline/out-v1.3.2
 ```
 
 Substitute the actual tag and paths.
 The [signer](../burnstrip/updates/release.py) builds sorted USTAR from Git blobs, signs the exact manifest, checks the written files and prints the raw public key in hex.
-Compare it with the independently distributed pin before transferring only `burnstrip-v1.3.1.tar`, `burnstrip-v1.3.1.tar.json` and `burnstrip-v1.3.1.tar.sig` for owner-approved publication on that stable release.
+Compare it with the independently distributed pin before transferring only `burnstrip-v1.3.2.tar`, `burnstrip-v1.3.2.tar.json` and `burnstrip-v1.3.2.tar.sig` for owner-approved publication on that stable release.
 Do not sign releases requiring incompatible data migrations: rollback restores code only.
 
 ### Installation and recovery
@@ -285,6 +285,17 @@ Without a managed adapter or recognized trust record the page offers manual step
    If that fails, stop retrying, retain both copies and show manual recovery steps for the last known good version.
     The private [transaction log](../burnstrip/updates/transaction_store.py) retains up to 64 timestamped version and phase records under the managed root.
    The GTK page shows up to ten outcomes from this session only.
+
+**If the first managed launch fails:** keep the original checkout and all migration backups.
+Preflight checks the native import in a separate process, not the service display or indicator creation.
+With a local-only typelib, v1.3.1 could pass preflight but fail a second version lookup after the temporary search directory disappeared.
+The [desktop](../burnstrip/desktop.py) now passes the validated module directly to the [indicator](../burnstrip/ui/indicator.py) in the new process.
+The old generic error alone does not identify the cause.
+Check the new startup message locally for the dependency record, Ayatana, Codex or graphical session stage.
+Report only the stage and version, never raw logs, settings or environment values.
+Do not edit sealed releases, relax permissions, or add search paths to the managed unit.
+Use the manual recovery steps below if needed.
+If the original launcher already works again, leave it running and wait for a verified published fix.
 
 Check `systemctl --user status burnstrip.service` and `~/.local/share/burnstrip-managed/transaction.log` after restart.
 For an interrupted pending switch with no helper running, use `systemctl --user start burnstrip.service` if the service is stopped.
@@ -327,6 +338,19 @@ It runs the old migration and bootstrap with a fake manager, then verifies a tes
 The [native lookup test](../tests/test_native_panel.py) uses the distribution's GModule typelib and library as a synthetic panel in a fresh process without `GI_TYPELIB_PATH`, `LD_LIBRARY_PATH` or `PYTHONPATH`.
 It exercises a native call and rejects missing files, but does not test the actual Ayatana ABI.
 
+For [real Ayatana startup](../tests/native_startup.py), use a disposable Linux environment without an installed Ayatana typelib and with network access disabled.
+Use trusted packages staged as in [offline CI](../.github/workflows/offline.yml), with only the Ayatana GIR package extracted separately under `panel`.
+From the checkout root, set `stage` to the parent of `deps` and `panel`, then run:
+
+```sh
+bash tests/native_startup.sh "$stage/deps/usr" "$stage/panel/usr/lib/x86_64-linux-gnu"
+```
+
+The script uses Xvfb, a private session bus, temporary homes, disabled providers and disabled automatic checks.
+It simulates the manager, checkout packaging and verifier availability, then launches the real bootstrap and requires `READY=1` and the exact version over a private socket.
+It also checks failures and manual recovery without changing login startup.
+This does not test GNOME panel visibility, Wayland or a systemd user manager.
+
 Python 3.12 is the minimum for `Path.walk()` in [helper.py](../burnstrip/updates/helper.py) and `NamedTemporaryFile(delete_on_close=False)` in [manage.py](../burnstrip/updates/manage.py).
 The local candidate suite ran on Python 3.14.4 with PyGObject 3.56.2, which emitted asyncio policy deprecation warnings.
 The 3.12 grammar check does not verify runtime behavior or older PyGObject bindings.
@@ -343,4 +367,4 @@ Use synthetic fixtures, temporary homes, fake time, transport, signature results
 | Restart failure, wrong reported version or health timeout | Restore the previous target and verify the old version starts. |
 | Rollback restart also fails | Stop, retain recovery files and report manual recovery without exposing secrets. |
 
-Last verified: 2026-12-17 at `1.3.1` (candidate source, not a published release).
+Last verified: 2026-12-17 at `1.3.2` (candidate source, not a published release).

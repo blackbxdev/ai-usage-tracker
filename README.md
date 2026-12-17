@@ -23,7 +23,7 @@ The menu example omits local usage totals.
 
 ## Quickstart: try the offline demo
 
-Testing the **1.3.1 candidate** from this tree?
+Testing the **1.3.2 candidate** from this tree?
 Run `python3 -m burnstrip --demo` here and select **Open Analytics** to explore the sample readings in memory.
 Provider links are disabled in demo Analytics.
 
@@ -107,7 +107,7 @@ Local spending covers only the observed interval; a next-day projection appears 
 The [history](burnstrip/analytics/__init__.py) uses accepted polls, not connection tests, and needs no extra requests.
 OpenRouter dashboard and activity links are in Analytics.
 
-### Update checks in the 1.3.1 candidate
+### Update checks in the 1.3.2 candidate
 
 In normal mode, Burnstrip checks GitHub for stable releases every 24 hours by default, even with both providers off.
 The checkout shows formatted release notes and [manual upgrade instructions](docs/UPDATES.md).
@@ -184,4 +184,4 @@ The bundled OpenRouter and Codex favicons belong to OpenRouter and OpenAI, respe
 Their inclusion does not imply endorsement or grant rights to the artwork.
 See [Artwork and credits](docs/BRANDING.md) for details.
 
-Last verified: 2026-12-17 at `v1.0.0` (install examples) and the `1.3.1` candidate (local source).
+Last verified: 2026-12-17 at `v1.0.0` (install examples) and the `1.3.2` candidate (local source).
