@@ -156,6 +156,9 @@ class SettingsDialog(Form):
         super().__init__('Burnstrip Settings', current, apply, test_provider=test_provider,
                          save_key=save_key, migrate=migrate)
         self.set_default_size(700, 690)
+        actions = self.get_widget_for_response(Gtk.ResponseType.OK).get_parent()
+        actions.set_margin_end(16)
+        actions.set_margin_bottom(16)
         self.stack = Gtk.Stack(hexpand=True, vexpand=True)
         body = Gtk.Box()
         body.add(Gtk.StackSidebar(stack=self.stack))
