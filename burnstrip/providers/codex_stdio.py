@@ -52,9 +52,11 @@ def _result(frames: Iterator[Message], request_id: int) -> Message:
     raise CodexError
 
 
-def read_limits(executable: str, timeout: float) -> Message:
+def read_limits(executable: str, timeout: float, search_path: str = '') -> Message:
     deadline = monotonic() + timeout
     env = {key: os.environ[key] for key in _ENV_KEYS if key in os.environ}
+    if search_path:
+        env['PATH'] = search_path
     try:
         with Popen([executable, 'app-server', '--listen', 'stdio://'], stdin=PIPE,
                    stdout=PIPE, stderr=DEVNULL, process_group=0, bufsize=0, env=env) as child:

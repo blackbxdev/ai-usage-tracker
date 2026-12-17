@@ -24,7 +24,7 @@ Saving an enabled provider starts recurring checks ([desktop.py](burnstrip/deskt
   The CLI manages its own sign-in and can contact its service.
   Burnstrip requests `account/rateLimits/read` and passes selected environment variables, including `HOME` and `CODEX_HOME` when set, but not `OPENROUTER_API_KEY`.
 
-### GitHub update checks in the 1.3.0 candidate
+### GitHub update checks in the 1.3.1 candidate
 
 In normal mode, the [update checker](burnstrip/updates/checker.py) sends an unauthenticated HTTPS `GET` to `https://api.github.com/repos/blackbxdev/burnstrip/releases/latest` even with both providers disabled.
 GitHub sees your connection's IP address and the `Burnstrip` user agent, not credentials, provider data, installed version or tracking IDs.
@@ -39,8 +39,9 @@ The checker neither installs software nor verifies signatures.
 Only a [managed installation](docs/UPDATES.md#managed-updates) offers signed updates after explicit version confirmation.
 The [downloader](burnstrip/updates/download.py) requests the selected tag's assets from github.com and optionally release-assets.githubusercontent.com without credentials.
 These hosts see your IP and the requested release.
-The private `~/.local/share/burnstrip-managed` directory holds the public pin, releases, hashes, launcher backups, progress and transaction history.
-The bootstrap checkout, local account, user manager and signing key must be trustworthy.
+The private `~/.local/share/burnstrip-managed` directory holds the public pin or keyless policy, releases, hashes, launcher backups, progress and transaction history.
+Trust starts with the independently verified bootstrap checkout, local account and user manager. Legacy installations also trust the pinned signer.
+[Keyless installations](docs/UPDATES.md#keyless-opt-in) trust GitHub Actions, the protected release workflow on `main`, Sigstore's public infrastructure and pinned verifier packages. Only setup downloads those packages from GitHub and PyPI. Verification supplies a local trusted root, not one from a release. Public signing records the workflow identity and manifest digest in a transparency log even if the owner never publishes the draft.
 Never use a test key or a key from release metadata to establish trust.
 The [first upgrade from v1.0](docs/UPDATES.md#moving-from-v10-manually) requires a separate manual checkout of the published release.
 
@@ -77,4 +78,6 @@ Treat the panel, menu, notification history and browser activity links as privat
 The activity URL can include a workspace ID and date range.
 Use [synthetic tests](CONTRIBUTING.md#run-the-tests-offline) for reproductions.
 
-Last verified: 2026-12-17 at `1.3.0` (candidate source).
+Managed migration stores normalized dependency paths and private copies of supported drop-ins (including comments) under `~/.local/share/burnstrip-managed/`. Keep backups private. The release signature does not authenticate external dependencies. Only use trusted local installations: even [preflight](docs/UPDATES.md#managed-updates) loads native panel libraries in a separate process.
+
+Last verified: 2026-12-17 at `1.3.1` (candidate source).

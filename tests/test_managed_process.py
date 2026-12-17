@@ -52,7 +52,6 @@ class ManagedProcess(unittest.TestCase):
                 shutil.copyfile(path, dest)
         shutil.copyfile(FIXTURES / 'managed_runtime.py', self.repo / 'burnstrip/__init__.py')
         self.call(['git', 'init', '-q', '--template='])
-        self.commit(OLD)
         self.secret = self.home / 'throwaway.pem'
         key = Ed25519PrivateKey.generate()
         self.pin = key.public_key().public_bytes(pem.Encoding.Raw, pem.PublicFormat.Raw)
@@ -60,6 +59,7 @@ class ManagedProcess(unittest.TestCase):
                                                 pem.BestAvailableEncryption(b'disposable')))
         self.secret.chmod(0o600)
         self.call(['bash', 'install.sh', '--stage', str(self.home)])
+        self.before_migration()
         self.call([*PY, 'burnstrip.updates.manage', 'migrate', '--trusted-public-hex', self.pin.hex()])
         self.assertEqual((self.root / 'pin').read_bytes(), self.pin)
         self.env['TEST_DESKTOP'] = '1'
@@ -68,6 +68,15 @@ class ManagedProcess(unittest.TestCase):
         self.manager.bind('\0' + self.env['MANAGER_SOCKET'])
         self.manager.listen()
         self.manager.settimeout(8)
+
+    def before_migration(self):
+        self.env['FAKE_STATE'] = 'active'
+        preview = self.call([*PY, 'burnstrip.updates.manage', 'preflight'])
+        self.assertIn(b'not verified', preview)
+        self.env.pop('FAKE_STATE')
+        self.call([*PY, 'burnstrip.updates.manage', 'migrate', '--trusted-public-hex', self.pin.hex()], success=False)
+        self.assertFalse(self.root.exists())
+        self.commit(OLD)
 
     def call(self, args, *, success=True):
         proc = subprocess.run(args, cwd=self.repo, env=self.env, capture_output=True, input=b'disposable\n',
@@ -168,8 +177,8 @@ class ManagedProcess(unittest.TestCase):
         self.assertEqual((self.root / 'current').resolve().name, OLD)
         self.assertFalse((self.home / 'broken-import').exists())
 
-    def handoff(self):
-        self.assertEqual(self.start('yes'), OLD, self.errors())
+    def handoff(self, installed=OLD):
+        self.assertEqual(self.start('yes'), installed, self.errors())
         runner = self.enterContext(self.manager.accept()[0])
         command, *args = json.loads(runner.recv(4096))
         self.assertEqual(command, '/usr/bin/systemd-run')

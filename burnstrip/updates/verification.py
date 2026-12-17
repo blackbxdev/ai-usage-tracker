@@ -15,6 +15,7 @@ from typing import BinaryIO, Final
 
 from burnstrip.version import VERSION
 
+from . import keyless
 from .versions import parse
 
 # Bootstrap only through a trusted installation, never from release metadata.
@@ -31,7 +32,7 @@ class VerificationError(Exception):
 
 @dataclass(frozen=True, slots=True)
 class ReleaseBundle:
-    """Detached raw Ed25519 signature over exact UTF-8 JSON; caller owns stream."""
+    """Detached Ed25519 signature or Sigstore bundle; caller owns stream."""
 
     manifest: bytes
     signature: bytes
@@ -51,6 +52,11 @@ def has_pin() -> bool:
 
 def _authenticate(bundle: ReleaseBundle, pin: bytes | None = None) -> None:
     trusted = _PUBLIC_KEY if pin is None else pin
+    if pin == keyless.POLICY:
+        try:
+            return keyless.verify(bundle.manifest, bundle.signature)
+        except (OSError, ValueError) as exc:
+            raise VerificationError('Sigstore verification failed') from exc
     if not isinstance(trusted, bytes) or len(trusted) != 32:
         raise VerificationError('No trusted release key')
     if not 0 < len(bundle.manifest) <= 4096 or len(bundle.signature) != 64:

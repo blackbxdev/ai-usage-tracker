@@ -1,6 +1,7 @@
 name: Offline regression
 
 on:
+  workflow_call:
   pull_request:
     branches: [develop, main]
     types: [opened, synchronize, reopened, edited]

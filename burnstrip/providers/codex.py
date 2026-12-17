@@ -58,6 +58,7 @@ class CodexSnapshot(Snapshot):
 class CodexProvider:
     executable: str = 'codex'
     timeout: float = 10.0
+    search_path: str = ''
     provider_id = 'codex'
     placeholder = StripValue('--%', 'Codex allowance remaining unavailable')
 
@@ -70,7 +71,7 @@ class CodexProvider:
             raise CodexError
         if not 0 < self.timeout <= 60:
             raise CodexError
-        result = read_limits(self.executable, self.timeout)
+        result = read_limits(self.executable, self.timeout, self.search_path)
         limits = _bucket(result)
         windows: list[Window] = []
         resets: list[tuple[int, int]] = []

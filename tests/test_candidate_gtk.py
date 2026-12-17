@@ -18,7 +18,7 @@ from tests.test_architecture_runtime import Isolated
 from tests.test_update_transaction import Service
 from tests.test_update_verification import archive
 
-OLD, NEW = 'v1.3.0', 'v1.3.1'
+OLD, NEW = 'v1.3.1', 'v1.3.2'
 
 
 class FakeService(Service):
