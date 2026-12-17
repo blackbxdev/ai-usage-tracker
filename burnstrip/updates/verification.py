@@ -49,8 +49,9 @@ def has_pin() -> bool:
     return isinstance(_PUBLIC_KEY, bytes) and len(_PUBLIC_KEY) == 32
 
 
-def _authenticate(bundle: ReleaseBundle) -> None:
-    if _PUBLIC_KEY is None or not has_pin():
+def _authenticate(bundle: ReleaseBundle, pin: bytes | None = None) -> None:
+    trusted = _PUBLIC_KEY if pin is None else pin
+    if not isinstance(trusted, bytes) or len(trusted) != 32:
         raise VerificationError('No trusted release key')
     if not 0 < len(bundle.manifest) <= 4096 or len(bundle.signature) != 64:
         raise VerificationError('Invalid manifest or signature length')
@@ -60,15 +61,15 @@ def _authenticate(bundle: ReleaseBundle) -> None:
     except ImportError:
         raise VerificationError('Ed25519 verification unavailable') from None
     try:
-        key = Ed25519PublicKey.from_public_bytes(_PUBLIC_KEY)
+        key = Ed25519PublicKey.from_public_bytes(trusted)
         key.verify(bundle.signature, bundle.manifest)
     except (InvalidSignature, UnsupportedAlgorithm, ValueError):
         raise VerificationError('Release signature rejected') from None
 
 
-def _signed_artifact(tag: str, bundle: ReleaseBundle) -> tuple[int, str]:
+def _signed_artifact(tag: str, bundle: ReleaseBundle, pin: bytes | None = None) -> tuple[int, str]:
     """Accept exactly one flat object with five distinct signed fields."""
-    _authenticate(bundle)
+    _authenticate(bundle, pin)
     try:
         newer = len(tag) <= 128 and parse(tag) > parse('v' + VERSION)
         pairs = json.loads(bundle.manifest.decode('utf-8'), object_pairs_hook=tuple)
@@ -89,8 +90,8 @@ def _signed_artifact(tag: str, bundle: ReleaseBundle) -> tuple[int, str]:
     return size, digest
 
 
-def _verified_bytes(tag: str, bundle: ReleaseBundle) -> bytearray:
-    size, digest = _signed_artifact(tag, bundle)
+def _verified_bytes(tag: str, bundle: ReleaseBundle, pin: bytes | None = None) -> bytearray:
+    size, digest = _signed_artifact(tag, bundle, pin)
     data = bytearray()
     while len(data) < size:
         limit = min(65536, size - len(data))
@@ -162,7 +163,7 @@ def _publish(parent_fd: int, temporary: Path, tag: str) -> None:
         raise VerificationError('Cannot publish release without replacing an existing target')
 
 
-def verify_and_stage(confirmed_tag: str, bundle: ReleaseBundle, parent: Path) -> VerifiedRelease:
+def verify_and_stage(confirmed_tag: str, bundle: ReleaseBundle, parent: Path, *, pin: bytes | None = None) -> VerifiedRelease:
     """Publish to a new <tag> directory under the trusted private releases parent."""
     try:
         with ExitStack() as resources:
@@ -171,7 +172,7 @@ def verify_and_stage(confirmed_tag: str, bundle: ReleaseBundle, parent: Path) ->
             info = os.fstat(fd)
             if info.st_uid != os.geteuid() or info.st_mode & 0o077:
                 raise VerificationError('Expected a private staging directory')
-            data = _verified_bytes(confirmed_tag, bundle)
+            data = _verified_bytes(confirmed_tag, bundle, pin)
             with ExitStack() as cleanup:
                 directory = Path(tempfile.mkdtemp(prefix='release-', dir=parent))
                 cleanup.callback(shutil.rmtree, directory)

@@ -9,8 +9,8 @@ from burnstrip.version import VERSION
 
 class VersionTests(unittest.TestCase):
     def test_numeric_order(self) -> None:
-        self.assertEqual(VERSION, '1.2.0')
-        self.assertEqual(parse('v' + VERSION), (1, 2, 0))
+        self.assertEqual(VERSION, '1.3.0')
+        self.assertEqual(parse('v' + VERSION), (1, 3, 0))
         self.assertLess(parse('v1.0.99'), parse('v' + VERSION))
         self.assertLess(parse('v1.9.99'), parse('v1.10.0'))
         self.assertLess(parse('v2.0.9'), parse('v2.0.10'))

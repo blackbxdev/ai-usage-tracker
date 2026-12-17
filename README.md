@@ -23,7 +23,7 @@ The menu example omits local usage totals.
 
 ## Quickstart: try the offline demo
 
-Testing the **1.2.0 candidate** from this tree?
+Testing the **1.3.0 candidate** from this tree?
 Run `python3 -m burnstrip --demo` here and select **Open Analytics** to explore the sample readings in memory.
 Provider links are disabled in demo Analytics.
 
@@ -98,7 +98,7 @@ Migration from OpenRouter Lens is optional.
 Choose **Import Lens settings and usage** during setup or under **General**, review the draft, then save to import missing usage baselines.
 See [Security and privacy](SECURITY.md) for file locations and what stays on disk.
 
-### Local Analytics in the 1.2.0 candidate
+### Local Analytics
 
 Choose **Open Analytics** in the panel menu for an overview, OpenRouter key usage and Codex allowance charts.
 Choose **24h**, **7d** or **30d** to change the chart range.
@@ -107,11 +107,12 @@ Local spending covers only the observed interval; a next-day projection appears 
 The [history](burnstrip/analytics/__init__.py) uses accepted polls, not connection tests, and needs no extra requests.
 OpenRouter dashboard and activity links are in Analytics.
 
-### Update checks in the 1.2.0 candidate
+### Update checks in the 1.3.0 candidate
 
 In normal mode, Burnstrip checks GitHub for stable releases every 24 hours by default, even with both providers off.
 The checkout shows formatted release notes and [manual upgrade instructions](docs/UPDATES.md).
-It cannot install updates: no managed launcher or trusted release key ships with this candidate.
+For **Update & Restart**, [opt into managed updates](docs/UPDATES.md#managed-updates) with a separately authenticated public key.
+No production key ships here.
 To opt out, clear **Open Settings → Updates → Check automatically** and click **Save**.
 Muting notifications does not stop checks, and **Check Now** still works with automatic checks off.
 Burnstrip saves the latest release notes, check times and notification choices in [local update state](SECURITY.md#what-stays-on-your-computer) (`updates.json`).
@@ -182,4 +183,4 @@ The bundled OpenRouter and Codex favicons belong to OpenRouter and OpenAI, respe
 Their inclusion does not imply endorsement or grant rights to the artwork.
 See [Artwork and credits](docs/BRANDING.md) for details.
 
-Last verified: 2026-12-17 at `v1.0.0` (install examples) and the `1.2.0` candidate (local source).
+Last verified: 2026-12-17 at `v1.0.0` (install examples) and the `1.3.0` candidate (local source).
