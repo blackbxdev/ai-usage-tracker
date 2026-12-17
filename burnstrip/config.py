@@ -56,11 +56,18 @@ class Appearance(TypedDict):
     highlight_burn: bool
 
 
+class Updates(TypedDict):
+    automatic: bool
+    notify: bool
+    interval_hours: int
+
+
 class Config(TypedDict):
     version: int
     general: dict[str, str | bool]
     appearance: Appearance
     notifications: dict[str, bool]
+    updates: Updates
     providers: Providers
     advanced: dict[str, int]
 
@@ -79,6 +86,7 @@ def default_config() -> Config:
                        'show_icons': True, 'order': ['openrouter', 'codex'], 'highlight_burn': True,
                        'icon_paths': {'openrouter': None, 'codex': None}},
         'notifications': {'enabled': True, 'recovery': True},
+        'updates': {'automatic': True, 'notify': True, 'interval_hours': 24},
         'providers': {
             'openrouter': {
                 'enabled': False, 'refresh_seconds': 30, 'alerts_enabled': True,
@@ -116,6 +124,8 @@ def valid_icon_path(value: str) -> bool:
 def _check(path: str, value: Json, default: Json) -> None:
     key = path.rsplit('.', 1)[-1]
     match key:
+        case 'interval_hours':
+            valid = type(value) is int and value in (12, 24, 48)
         case _ if path.startswith('appearance.icon_paths.'):
             valid = value is None or (isinstance(value, str) and valid_icon_path(value))
         case 'workspace_id':

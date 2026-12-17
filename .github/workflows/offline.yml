@@ -43,7 +43,7 @@ jobs:
           sudo apt-get update -qq
           export LC_ALL=C
           packages=$(apt-get --simulate --no-install-recommends install \
-            python3-pil fonts-ubuntu python3-gi gir1.2-gtk-3.0 xvfb xauth)
+            python3-pil python3-cryptography fonts-ubuntu python3-gi gir1.2-gtk-3.0 xvfb xauth)
           awk '$1 == "Inst" {print $2}' <<< "$packages" | xargs -r apt-get download
           shopt -s nullglob
           for package in *.deb; do dpkg-deb -x "$package" deps; done
@@ -60,14 +60,19 @@ jobs:
             PYTHONPATH="$deps/lib/python3/dist-packages" PYTHONNOUSERSITE=1 PYTHONDONTWRITEBYTECODE=1 \
             LD_LIBRARY_PATH="$lib" GI_TYPELIB_PATH="$lib/girepository-1.0" GSETTINGS_BACKEND=memory \
             BURNSTRIP_TEST_XVFB=1 xvfb-run -a /usr/bin/python3 - <<'PY'
+          import sys
           import unittest
           from collections import Counter
+
+          if sys.version_info[:2] != (3, 12):
+              raise SystemExit('Expected Ubuntu 24.04 system Python 3.12')
 
           minimum = {
               'tests.test_ui_dialogs': 7,
               'tests.test_indicator_panel': 7,
               'tests.test_demo_runtime': 5,
               'tests.test_e2e_application': 3,
+              'tests.test_candidate_gtk': 9,
           }
           passed = Counter()
 

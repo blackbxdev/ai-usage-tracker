@@ -18,6 +18,7 @@ def fixture() -> dict:
                            icon_paths={'openrouter': None, 'codex': None},
                            show_icons=True, order=['openrouter', 'codex'], highlight_burn=True),
         'notifications': dict(enabled=True, recovery=True),
+        'updates': dict(automatic=True, notify=True, interval_hours=24),
         'advanced': dict(stale_after_failures=3),
         'providers': {
             'openrouter': dict(enabled=False, credential_source='environment', workspace_id=None,
@@ -44,6 +45,7 @@ class DialogTests(unittest.TestCase):
         return dialog
 
     def test_save_roundtrip(self) -> None:
+        del self.current['updates']
         self.current['providers']['codex']['unknown'] = 'not a setting'
         dialog = self.settings()
         dialog.get_widget_for_response(Gtk.ResponseType.OK).clicked()

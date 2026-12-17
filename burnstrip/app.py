@@ -2,14 +2,18 @@ from collections.abc import Callable, Iterable, Mapping
 from concurrent.futures import ThreadPoolExecutor
 
 from . import config
+from .analytics import Analytics
 from .contracts import Provider, Snapshot
 from .demo import SampleCodex, SampleOpenRouter, demo_config
 from .paths import config_path
 from .registry import Registry
 from .scheduler import Complete, Scheduler, Work
 from .ui import OnboardingDialog, SettingsDialog
+from .ui.analytics import AnalyticsWindow
+from .ui.compact_menu import compact_rows
 from .ui.fields import PROVIDERS
 from .ui.preview import render
+from .updates.controller import Controller
 from gi.repository import GdkPixbuf, GLib, Gtk
 
 type Renderer = Callable[[config.Config, Mapping[str, Snapshot]], GdkPixbuf.Pixbuf]
@@ -20,6 +24,9 @@ class Runtime:
                  tests: Mapping[str, Callable[[], bool]] | None = None,
                  renderer: Renderer | None = None) -> None:
         self.demo = demo
+        self.analytics = Analytics(demo=demo)
+        self.analytics_window: AnalyticsWindow | None = None
+        self.updates: Controller | None = None
         self.first_launch = not demo and not config_path().exists()
         self.current = demo_config() if demo else config.load_config()
         self.renderer = renderer
@@ -52,6 +59,10 @@ class Runtime:
         self.refresh = Gtk.Button(label='Refresh now')
         self.refresh.connect('clicked', lambda *_: self.scheduler.tick(force=True))
         actions.add(self.refresh)
+        if demo:
+            self.analytics_button = Gtk.Button(label='Open Analytics')
+            self.analytics_button.connect('clicked', lambda _: self.open_analytics())
+            actions.add(self.analytics_button)
         settings = Gtk.Button(label='Settings')
         settings.connect('clicked', lambda *_: self.settings())
         actions.add(settings)
@@ -60,7 +71,30 @@ class Runtime:
         actions.add(quit_button)
 
     def _accept(self, sample: Snapshot) -> Snapshot:
+        self.analytics.accept(sample)
         return sample
+
+    def open_url(self, url: str) -> None:
+        """Only the desktop subclass can launch provider links."""
+
+    def open_analytics(self) -> None:
+        if self.closed:
+            return
+        if self.analytics_window is None:
+            self.analytics_window = AnalyticsWindow(self.analytics, self.current, self.open_url)
+            self.analytics_window.connect('destroy', self._analytics_closed)
+            self.analytics_window.show_all()
+        else:
+            self.analytics_window.refresh(self.current)
+        self.analytics_window.present()
+
+    def _analytics_closed(self, _window: Gtk.Window) -> None:
+        self.analytics_window = None
+
+    def _refresh_views(self) -> None:
+        if self.analytics_window is not None:
+            self.analytics_window.refresh(self.current)
+        self._draw()
 
     def _onboard(self) -> OnboardingDialog:
         dialog = OnboardingDialog(dict(self.current), self.apply, self.tests)
@@ -100,20 +134,24 @@ class Runtime:
         self._activate()
 
     def _activate(self) -> None:
+        if self.updates is not None:
+            self.updates.configure(self.current)
         self.scheduler.configure(self.current)
-        self._draw()
+        self._refresh_views()
         self._tick()
         if not self.timer:
             self.timer = GLib.timeout_add_seconds(1, self._tick)
 
     def _tick(self) -> bool:
         self.scheduler.tick()
+        if self.updates is not None:
+            self.updates.tick()
         return True
 
     def _dispatch(self, work: Work, complete: Complete) -> None:
         def deliver(result: Snapshot | None) -> None:
             if not self.closed and complete(result):
-                self._draw()
+                self._refresh_views()
 
         def worker() -> None:
             GLib.idle_add(deliver, work())
@@ -125,7 +163,10 @@ class Runtime:
         views = self.scheduler.views()
         self.refresh.set_sensitive(bool(views))
         sections = []
-        for snapshot in views.values():
+        for key, snapshot in views.items():
+            if self.demo:
+                sections.append('\n'.join(compact_rows(key, snapshot, self.current)))
+                continue
             value = snapshot.strip
             sections.append('\n'.join([f'{value.description}: {value.text}',
                                        *(line.text for line in snapshot.menu)]))
@@ -150,6 +191,10 @@ class Runtime:
 
     def _stop(self, _window: Gtk.Window) -> None:
         self.closed = True
+        if self.analytics_window is not None:
+            self.analytics_window.destroy()
+        if self.updates is not None:
+            self.updates.close()
         if self.timer:
             GLib.source_remove(self.timer)
         self.scheduler.configure({})

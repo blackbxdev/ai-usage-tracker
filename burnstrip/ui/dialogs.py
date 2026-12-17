@@ -5,9 +5,12 @@ from zoneinfo import available_timezones
 
 from gi.repository import Gtk
 
+from ..config import validate_config
+from ..readings import LocalTime
 from .editor import Apply, EditDialog, Migrate, Probe, SaveKey, populate
 from .fields import FIELDS, PROVIDERS, Field, section
 from .icon_picker import IconPicker
+from .updates import Installer, Updates, UpdatesPage
 
 
 def timezone_picker() -> Gtk.ComboBoxText:
@@ -146,7 +149,10 @@ def populate_about(box: Gtk.Box) -> None:
 
 class SettingsDialog(Form):
     def __init__(self, current: dict, apply: Apply, *, test_provider: Probe | None = None,
-                 save_key: SaveKey | None = None, migrate: Migrate | None = None):
+                 save_key: SaveKey | None = None, migrate: Migrate | None = None,
+                 updates: Updates | None = None, installer: Installer | None = None):
+        if updates is not None and 'updates' not in current:
+            current = {**current, 'updates': {}}
         super().__init__('Burnstrip Settings', current, apply, test_provider=test_provider,
                          save_key=save_key, migrate=migrate)
         self.set_default_size(700, 690)
@@ -155,7 +161,9 @@ class SettingsDialog(Form):
         body.add(Gtk.StackSidebar(stack=self.stack))
         body.add(self.stack)
         self.get_content_area().pack_start(body, True, True, 0)
-        for page in ('general', 'providers', 'appearance', 'notifications', 'advanced', 'about'):
+        for page in ('general', 'providers', 'appearance', 'notifications', 'updates', 'advanced', 'about'):
+            if page == 'updates' and updates is None:
+                continue
             if page == 'providers':
                 self.tabs = Gtk.Notebook()
                 self.stack.add_titled(self.tabs, page, 'Providers')
@@ -173,6 +181,12 @@ class SettingsDialog(Form):
             if page == 'about':
                 populate_about(box)
                 continue
+            if page == 'updates' and updates is not None:
+                clock = LocalTime(validate_config({'version': 1, 'general': self.current['general']}))
+                box.set_spacing(12)
+                self.updates_page = UpdatesPage(updates, clock, installer)
+                box.add(self.updates_page)
+                box.add(Gtk.Label(label='<b>Preferences</b>', use_markup=True, xalign=0))
             box.add(self._group(page))
             if page == 'general':
                 box.add(self.migrate_button)
@@ -180,6 +194,11 @@ class SettingsDialog(Form):
                 self.icons = IconPicker(lambda: self._changed(None, 'appearance'))
                 box.add(self.icons)
         self._preview()
+        row = self.preview.get_parent()
+        row.show_all()
+        row.set_no_show_all(True)
+        self.stack.connect('notify::visible-child-name', lambda stack, _: row.set_visible(
+            stack.get_visible_child_name() not in ('updates', 'about')))
 
 
 class OnboardingDialog(Form):
