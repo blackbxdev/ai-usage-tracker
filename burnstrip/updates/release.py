@@ -62,6 +62,12 @@ def private_file(path: Path) -> bytes:
     return path.read_bytes()
 
 
+def manifest_bytes(tag: str, data: bytes) -> bytes:
+    return json.dumps(dict(repository='blackbxdev/burnstrip', tag=tag, artifact=f'burnstrip-{tag}.tar',
+                           size=len(data), sha256=hashlib.sha256(data).hexdigest()),
+                      sort_keys=True, separators=(',', ':')).encode()
+
+
 def sign(tag: str, data: bytes, secret: Path, output: Path) -> None:
     from cryptography.hazmat.primitives import serialization
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
@@ -80,9 +86,7 @@ def sign(tag: str, data: bytes, secret: Path, output: Path) -> None:
     if not isinstance(key, Ed25519PrivateKey):
         raise ValueError('Expected Ed25519')
     name = f'burnstrip-{tag}.tar'
-    manifest = json.dumps(dict(repository='blackbxdev/burnstrip', tag=tag, artifact=name,
-                               size=len(data), sha256=hashlib.sha256(data).hexdigest()),
-                          sort_keys=True, separators=(',', ':')).encode()
+    manifest = manifest_bytes(tag, data)
     output.mkdir(0o700)
     (output / name).write_bytes(data)
     (output / (name + '.json')).write_bytes(manifest)

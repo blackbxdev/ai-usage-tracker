@@ -1,7 +1,7 @@
 # Burnstrip updates
 
-The 1.3.0 testing candidate checks release metadata but **checkout upgrades are manual**.
-The launcher created by `install.sh` is unmanaged, and this tree has no trusted release pin.
+The 1.3.1 testing candidate checks release metadata but **checkout upgrades are manual**.
+The launcher created by `install.sh` is unmanaged. No trust mode is selected by default.
 You can opt into [managed updates](#managed-updates) separately.
 
 ## Moving from v1.0 manually
@@ -83,9 +83,9 @@ Burnstrip ignores malformed state and adjusts future check timestamps if the clo
 If the cache cannot be saved, choices and notification suppression may not survive a restart.
 See [Security and privacy](../SECURITY.md) for existing data locations.
 
-## Maintainer checklist for v1.3.0
+## Maintainer checklist for v1.3.1
 
-- [ ] Confirm `VERSION = '1.3.0'` in `burnstrip/version.py` and derive the expected tag `v1.3.0` by adding `v` once.
+- [ ] Confirm `VERSION = '1.3.1'` in `burnstrip/version.py` and derive the expected tag `v1.3.1` by adding `v` once.
 - [ ] Check the installed version without Git or a `.git` directory and reconcile version references, install examples and privacy disclosures with the candidate.
 - [ ] Cross-review the checker, runtime, UI, tests and documentation against the same candidate.
 - [ ] Use fake time and transport to test stable ordering, invalid responses, rate limits, scheduling, restart suppression, reminder expiry, mute and demo isolation.
@@ -100,10 +100,50 @@ See [Security and privacy](../SECURITY.md) for existing data locations.
 
 Use a trusted, clean official checkout at an independently verified stable tag containing these tools.
 The [migration](../burnstrip/updates/manage.py) checks the local tag and origin, but neither proves who created the checkout.
-For older installations, first follow the manual steps above with the appropriate published tag.
-Use the standard unmodified `./install.sh` launcher without systemd overrides, a local home without spaces or symlinks, system Python 3.12+, `python3-cryptography`, the panel dependencies and a systemd user session with `systemd-run` and `systemctl`.
-Quit Burnstrip and save any settings first.
-Obtain the complete 64 lowercase hex digits of the raw Ed25519 public key directly from the maintainer over a previously authenticated independent channel.
+For a fresh installation, run `./install.sh` first. For a running v1.2 checkout launcher, leave that checkout and service in place. Use a separate verified checkout of the new release for both commands below.
+Use the standard unmodified launcher, physical home and checkout paths without spaces, system Python 3.12+, `python3-cryptography`, the panel dependencies and a systemd user session with `systemd-run` and `systemctl`.
+
+### Keyless opt-in
+
+For Linux x86-64, review [the dependency script](../tools/verifier.sh) and [pinned SHA-256 values](../burnstrip/updates/keyless.py) in your independently authenticated checkout. Run the first command once, as your desktop user, with `curl` available. It creates a new `~/.local/share/burnstrip-verifier` directory, downloads [Cosign 3.1.6](https://github.com/sigstore/cosign/releases/tag/v3.1.6) and the [Sigstore 4.6.0 wheel](https://pypi.org/project/sigstore/4.6.0/), and checks both hashes. It doesn't install the wheel. Only its public Sigstore trusted root is read. Burnstrip never installs or refreshes these files automatically.
+
+```sh
+bash tools/verifier.sh
+/usr/bin/python3 -EsB -m burnstrip.updates.manage preflight --keyless
+```
+
+Run preflight before quitting. Stop on error. Keep both files private, user-owned and in place. If the directory already exists, inspect it rather than overwriting it. After a successful check, verify the published checkout and launcher as described below, save and quit, then run:
+
+```sh
+/usr/bin/python3 -EsB -m burnstrip.updates.manage migrate --keyless &&
+systemctl --user start burnstrip.service
+```
+
+This stores a private `policy` instead of a `pin`. It binds the two package digests, issuer `https://token.actions.githubusercontent.com` and exact identity `https://github.com/blackbxdev/burnstrip/.github/workflows/release.yml@refs/heads/main`. Cosign checks the manifest signature, certificate chain and transparency log using that local root, with a 15-second timeout per invocation. The repository, main ref and dispatch event are required. Never substitute a root or verifier suggested by a release. A changed policy, conflicting trust files or missing verifier blocks verification. No fallback to Ed25519. If the root or tool needs replacement, review a new trusted checkout and repeat the explicit transition.
+
+**One-time transition from managed v1.3.0 or another Ed25519 install:** the old updater cannot authenticate a keyless-only release. Don't rotate or edit the pin. Verify a separate published checkout and prepare the verifier first. Quit, follow [manual launcher recovery](#installation-and-recovery) including restoring drop-ins, and check the manual launcher works. Quit again, ensure the unit is inactive and move the entire managed directory to an unused private backup name on the same filesystem. Keep the old bootstrap, pin and releases together. Run keyless preflight and migration above from the verified checkout. On failure stay on the manual launcher; never combine managed directories. Checkout-only v1.3.0 users can use the standard migration directly.
+
+### Launcher checks and legacy Ed25519 migration
+
+**Before quitting**, check the launcher and dependencies without a pin, service changes or provider requests (append `--keyless` for the new mode):
+
+```sh
+/usr/bin/python3 -EsB -m burnstrip.updates.manage preflight
+```
+
+If this fails, keep the old app running. Check the official origin, clean exact tag and `systemctl --user show -p DropInPaths burnstrip.service`. Don't post file contents. Stay on manual updates if your setup differs. The [validator](../burnstrip/updates/dependencies.py) accepts no overrides except these optional files under `${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/burnstrip.service.d/`:
+
+* `20-codex-path.conf`: `[Service]` followed by `Environment="PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin"`. The first local `codex` must be executable. Other supported home locations include `bin`, `.npm-global/bin`, `.local/share/pnpm`, `.cargo/bin` and `.nvm/versions/node/v22.1.0/bin` (substitute your version). A CLI symlink may point inside a supported local installation tree. Include the interpreter directory for Node scripts. Only the Codex child receives this PATH.
+* `30-ayatana.conf`: `[Service]` followed by `Environment=GI_TYPELIB_PATH=%h/.local/lib/girepository-1.0` and optionally `Environment=LD_LIBRARY_PATH=%h/.local/lib` on a separate line. Use one directory per variable. The host multiarch directory may follow `lib`, including under `.local/ayatana/usr/lib`. Without an explicit library directory the probe checks the typelib directory's parent for known library names before relying on system libraries. Neither search variable is forwarded.
+
+Use `%h` or your absolute home path, one assignment per line, ASCII files up to 4096 bytes, no shell expressions, empty PATH elements or extra directives. Local directories and files must be user-owned and not group/world writable. Only use trusted dependencies: the probe loads native libraries, but doesn't execute Codex or test login. With no Codex drop-in the ordinary service PATH applies and Codex is optional.
+
+For isolated QA, `preflight` also works from a trusted candidate checkout before the tag exists.
+It checks the configured origin, launcher and dependencies, not the release, and prints `Release not verified`.
+Do not quit based on that result alone.
+For installation, independently verify the published release and clean checkout first, then save settings and choose **Quit**.
+Migration repeats the checks, requires an inactive service and uses [package](../burnstrip/updates/release.py) to require a clean HEAD at the exact local tag.
+Only for legacy Ed25519 releases, obtain the complete 64 lowercase hex digits of the raw Ed25519 public key directly from the maintainer over a previously authenticated independent channel.
 Do not take a pin from GitHub, a downloaded file or a test.
 If you cannot establish trust, stay on manual updates.
 
@@ -114,9 +154,20 @@ systemctl --user start burnstrip.service
 ```
 
 Migration creates `~/.local/share/burnstrip-managed` once, backs up the launcher files and changes the same user unit without changing login enablement, settings, usage or credentials.
+It saves the two supported drop-ins by their original names before removing them from systemd. The desktop and update probe use the private `dependencies` file across signed upgrades and rollback. Keep the dependencies installed and don't add overrides to the managed unit. Check **Refresh Now**, **Open Analytics** and **Settings → Updates** after starting.
 The unit starts in `bootstrap/`, a separate copy of the trusted migration release, never in `current`.
 The [launcher](../burnstrip/updates/helper.py) checks the transaction and release digest there, changes to the selected physical release directory and replaces itself with a fresh Python process.
 Normal signed upgrades do not replace `bootstrap/` or the unit.
+
+**Staying on Ed25519 with v1.3.0?** Use **Update & Restart** without migrating again only for a release signed with your existing key. Keyless-only releases require the [one-time transition](#keyless-opt-in).
+The [dependency reader](../burnstrip/updates/dependencies.py) accepts a missing `dependencies` file only for the original v1.3.0 bootstrap without the newer dependency module or backed-up drop-ins.
+That layout keeps the standard service lookup, adds no custom paths and imports no shell environment into the dependency record or probe.
+The upgrade creates no dependency file and leaves the bootstrap and pin in place.
+New installations require their private record even when no local paths were configured.
+Missing required data, malformed records and conflicts with migration backups stop startup or update checks rather than falling back.
+Do not create an empty file or delete backups to work around a failure.
+Restore the original migration data or follow the manual recovery steps below.
+
 If an upgrade requires a new bootstrap or you used a candidate unit with `ExecStartPre` in `current`, return to the manual launcher first using the recovery steps below.
 While stopped, retain the old managed directory under a different unused name before migrating again from the new verified checkout.
 For rotation, quit and repeat the command with `rotate` instead of `migrate` and a newly authenticated pin.
@@ -128,9 +179,18 @@ Cancel before confirming to avoid starting the independent helper.
 After confirmation, closing Settings does not cancel installation.
 The [helper](../burnstrip/updates/helper.py) runs in a separate transient user service with a four-minute runtime limit.
 The [transport](../burnstrip/updates/download.py) allows one HTTPS handoff from GitHub to its release asset CDN, with no cookies or authorization.
-It limits manifest, signature and archive to 4096 bytes, 64 bytes and 32 MiB respectively.
+It limits the manifest to 4096 bytes, the `.sigstore.json` bundle to 64 KiB (legacy `.sig` exactly 64 bytes) and the archive to 32 MiB.
 
-### Offline signing for maintainers
+### Prepare a keyless draft (owner only)
+
+1. Keep the repository public and use standard GitHub-hosted Ubuntu runners. Enable Actions and [manual dispatch](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow). The [workflow](../.github/workflows/release.yml) must exist on default `develop` for discovery and on reviewed `main` for execution. Protect both branches, require owner review of the workflow, tools and packaged code, and prohibit tag updates/deletions. Allow Actions to create new stable tags and drafts. Configure `release-main` in advance for **branch main only**, no tags, required reviewer `blackbxdev`, self-review allowed for the owner, no bypass and no secrets. Do not enable this path if these controls are unavailable.
+2. After manually merging the reviewed release, freeze other release and main changes. As `blackbxdev`, choose **Prepare keyless draft → Run workflow → main**. Enter the full current 40-character commit ID and unused stable tag matching `burnstrip/version.py`. Approve the environment jobs only after checking the exact SHA and version. Do not rerun a job. The offline regression runs first. The [preparation script](../tools/prepare.py) checks main and collisions, creates a runner-local tag and packages the sorted Git blobs at that commit.
+3. Only signing gets OIDC write permission. Cosign uses an ephemeral key and GitHub OIDC; Fulcio and Rekor are public. Only the public bundle crosses jobs via a bounded output, with no Actions artifact or cache. Only the draft job gets contents write. It rebuilds the archive and manifest, verifies the bundle including the approved commit, checks main again, creates a **public tag** without replacement, creates a **draft** and uploads the tar, `.tar.json` and `.tar.sigstore.json`. No personal token or stored signing key is needed.
+4. GitHub operations aren't atomic. If any step fails, a public log entry, tag or partial draft can remain. Do not publish, overwrite, move tags or retry against existing releases. Inspect the failure and use a newly reviewed version if needed. On success compare main, tag, asset digests and release notes. **Only the owner may manually publish** the reviewed stable release and select it as latest.
+
+[Local tests](../tests/test_keyless.py) simulate the verifier and [draft API](../tests/test_prepare.py). They do not prove real OIDC, certificate, transparency, runner or release API compatibility. Require a successful owner-approved run and independent verification of the resulting bundle before publication.
+
+### Legacy Ed25519 offline signing only
 
 Only the release owner initializes the signing key, once on the offline signing machine, never during a build, desktop installation or test.
 If no key exists, use OpenSSL 3 in a new private directory outside any checkout and choose a strong passphrase at the prompt.
@@ -155,25 +215,25 @@ On the isolated signing machine use a reviewed, clean checkout of the exact appr
 Use a new output directory outside the checkout and enter the passphrase at the prompt.
 
 ```sh
-/usr/bin/python3 -EsB -m burnstrip.updates.release v1.3.0 /offline/burnstrip-keys/release.pem /offline/out-v1.3.0
+/usr/bin/python3 -EsB -m burnstrip.updates.release v1.3.1 /offline/burnstrip-keys/release.pem /offline/out-v1.3.1
 ```
 
 Substitute the actual tag and paths.
 The [signer](../burnstrip/updates/release.py) builds sorted USTAR from Git blobs, signs the exact manifest, checks the written files and prints the raw public key in hex.
-Compare it with the independently distributed pin before transferring only `burnstrip-v1.3.0.tar`, `burnstrip-v1.3.0.tar.json` and `burnstrip-v1.3.0.tar.sig` for owner-approved publication on that stable release.
+Compare it with the independently distributed pin before transferring only `burnstrip-v1.3.1.tar`, `burnstrip-v1.3.1.tar.json` and `burnstrip-v1.3.1.tar.sig` for owner-approved publication on that stable release.
 Do not sign releases requiring incompatible data migrations: rollback restores code only.
 
 ### Installation and recovery
 
 The [GTK integration tests](../tests/test_candidate_gtk.py) supply a temporary managed root, fake service, synthetic release bundle and test-only pin.
 The [bridge](../burnstrip/updates/installer.py) never infers trust from the checkout, environment, metadata or artifact.
-Without a managed adapter or pin the page offers manual steps instead of **Update & Restart**.
+Without a managed adapter or recognized trust record the page offers manual steps instead of **Update & Restart**.
 
 1. Show the installed and exact target versions and require explicit confirmation for that target.
    If the target changes, cancel and ask again.
 2. Lock the private, user-owned root and check `current` points to `releases/<installed tag>` and the service confirms a clean tree.
    Otherwise leave it untouched and offer manual instructions.
-3. Use [Ed25519 verification](../burnstrip/updates/verification.py) from `python3-cryptography` on the exact UTF-8 JSON manifest bytes with a detached signature and a previously pinned key.
+3. [Verify](../burnstrip/updates/verification.py) the exact UTF-8 JSON manifest bytes with the selected keyless policy or the previously pinned Ed25519 key and detached signature.
    Bind the repository, exact newer stable tag, artifact name, size and digest to the signature.
    Verify the downloaded bytes before extraction or execution.
 4. Accept only a matching SHA-256 digest and size up to 32 MiB for `burnstrip-<tag>.tar`.
@@ -196,11 +256,45 @@ If the service is already running, run `(cd "$HOME/.local/share/burnstrip-manage
 An `installed` or `rolled_back` journal entry needs no further action.
 If the last entry is `restoring` or `rollback_failed` and the app did not start, do not delete the journal or force another retry.
 If recovery fails, stop the service with `systemctl --user stop burnstrip.service`, keep both copies and run `./install.sh` from the verified original checkout to return to manual updates.
-Then run `systemctl --user start burnstrip.service` and check the installed version and preferences.
+If migration failed during launcher changes it attempts to put the files back. For an interruption or a return to manual updates, keep the managed directory and verify the original checkout and backups first. After restoring the launcher with `./install.sh` as above, restore any missing drop-ins before starting. Stop on conflicts; don't overwrite later changes:
+
+```sh
+(
+  set -eu
+  root="$HOME/.local/share/burnstrip-managed"
+  dir="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/burnstrip.service.d"
+  for name in 20-codex-path.conf 30-ayatana.conf; do
+    test -f "$root/$name" || continue
+    mkdir -p "$dir"
+    if test -e "$dir/$name" || test -L "$dir/$name"; then
+      cmp -s "$root/$name" "$dir/$name" || exit 1
+    else
+      install -m 600 "$root/$name" "$dir/$name"
+    fi
+  done
+  systemctl --user daemon-reload
+  systemctl --user start burnstrip.service
+)
+```
+
+Check the installed version and preferences. Keep `original.service` and `original.desktop` as references to the previous launcher and checkout.
 Managed releases are not automatically pruned or overwritten, so a failed staged tag requires manual intervention or a newer release.
 Managed mode disables automatic crash restarts to prevent restart loops.
 
 ### Required offline failure tests
+
+The [migration fault tests](../tests/test_migration_faults.py) inject launcher replacement failures and simulate a nonzero exit and timeout below the `systemctl` wrapper.
+They check restored contents and permissions, both drop-ins, settings and the unchanged login symlink before completing recovery.
+For the [cross-version test](../tests/legacy_upgrade.py), use the isolated test command in CONTRIBUTING.md with `-v tests.legacy_upgrade` instead of `discover -q`.
+This separate test needs local Git objects for `b985753c9b12c655ed3abe06d9c8da8c536bfc4e` and Git with `--no-lazy-fetch`.
+It runs the old migration and bootstrap with a fake manager, then verifies a test-signed upgrade to the candidate.
+The [native lookup test](../tests/test_native_panel.py) uses the distribution's GModule typelib and library as a synthetic panel in a fresh process without `GI_TYPELIB_PATH`, `LD_LIBRARY_PATH` or `PYTHONPATH`.
+It exercises a native call and rejects missing files, but does not test the actual Ayatana ABI.
+
+Python 3.12 is the minimum for `Path.walk()` in [helper.py](../burnstrip/updates/helper.py) and `NamedTemporaryFile(delete_on_close=False)` in [manage.py](../burnstrip/updates/manage.py).
+The local candidate suite ran on Python 3.14.4 with PyGObject 3.56.2, which emitted asyncio policy deprecation warnings.
+The 3.12 grammar check does not verify runtime behavior or older PyGObject bindings.
+Repeat the [isolated suite](../CONTRIBUTING.md#run-the-tests-offline) on Ubuntu 24.04 with system Python 3.12 before release.
 
 Use synthetic fixtures, temporary homes, fake time, transport, signature results and service managers.
 
@@ -213,4 +307,4 @@ Use synthetic fixtures, temporary homes, fake time, transport, signature results
 | Restart failure, wrong reported version or health timeout | Restore the previous target and verify the old version starts. |
 | Rollback restart also fails | Stop, retain recovery files and report manual recovery without exposing secrets. |
 
-Last verified: 2026-12-17 at `1.3.0` (candidate source, not a published release).
+Last verified: 2026-12-17 at `1.3.1` (candidate source, not a published release).

@@ -19,6 +19,8 @@ from .ui.indicator import Actions, Backend, Indicator
 from .updates.controller import Controller
 from .updates.installer import InstallerBridge, ManagedInstall
 from .updates.helper import Independent
+from .updates.dependencies import configured
+from .updates.probe import load_panel
 from gi.repository import Gio, Gtk
 
 
@@ -68,7 +70,12 @@ class Desktop(Runtime):
     def __init__(self, *, backend: Backend | None = None, deliver: Callable[[Alert], None] = notify,
                  managed: ManagedInstall | Independent | None = None) -> None:
         self.router = OpenRouterProvider(get_key)
-        self.codex = CodexProvider()
+        if isinstance(managed, Independent):
+            deps = configured(managed.root)
+            load_panel(deps)
+            self.codex = CodexProvider(deps.codex(), search_path=deps.bins)
+        else:
+            self.codex = CodexProvider()
         super().__init__(adapters=(self.router, self.codex))
         self.deliver = deliver
         self.readings: Readings | None = None

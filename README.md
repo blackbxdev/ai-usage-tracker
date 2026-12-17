@@ -23,7 +23,7 @@ The menu example omits local usage totals.
 
 ## Quickstart: try the offline demo
 
-Testing the **1.3.0 candidate** from this tree?
+Testing the **1.3.1 candidate** from this tree?
 Run `python3 -m burnstrip --demo` here and select **Open Analytics** to explore the sample readings in memory.
 Provider links are disabled in demo Analytics.
 
@@ -107,12 +107,12 @@ Local spending covers only the observed interval; a next-day projection appears 
 The [history](burnstrip/analytics/__init__.py) uses accepted polls, not connection tests, and needs no extra requests.
 OpenRouter dashboard and activity links are in Analytics.
 
-### Update checks in the 1.3.0 candidate
+### Update checks in the 1.3.1 candidate
 
 In normal mode, Burnstrip checks GitHub for stable releases every 24 hours by default, even with both providers off.
 The checkout shows formatted release notes and [manual upgrade instructions](docs/UPDATES.md).
-For **Update & Restart**, [opt into managed updates](docs/UPDATES.md#managed-updates) with a separately authenticated public key.
-No production key ships here.
+For **Update & Restart**, [opt into managed updates](docs/UPDATES.md#managed-updates) from a verified checkout.
+The candidate supports [keyless verification](docs/UPDATES.md#keyless-opt-in) with pinned Cosign on Linux x86-64. Existing Ed25519 users keep their pin until they explicitly migrate.
 To opt out, clear **Open Settings → Updates → Check automatically** and click **Save**.
 Muting notifications does not stop checks, and **Check Now** still works with automatic checks off.
 Burnstrip saves the latest release notes, check times and notification choices in [local update state](SECURITY.md#what-stays-on-your-computer) (`updates.json`).
@@ -134,6 +134,7 @@ Burnstrip then uses the [local default or bundled provider favicon](docs/BRANDIN
 ## Install, update or uninstall
 
 The [installer](install.sh) uses your existing checkout and does not install dependencies.
+For an existing checkout launcher, **before quitting or reinstalling**, run the [managed migration preflight](docs/UPDATES.md#managed-updates) from a separate verified release checkout. It checks supported local Codex and Ayatana drop-ins without changing the running service. Skip this step if staying on manual updates.
 Check the [panel and launcher prerequisites](#prerequisites) and run it as your desktop user, without `sudo`.
 If you already cloned v1.0.0 for the demo, quit Burnstrip and run only `./install.sh` from that checkout.
 For a fresh **v1.0.0** install:
@@ -183,4 +184,4 @@ The bundled OpenRouter and Codex favicons belong to OpenRouter and OpenAI, respe
 Their inclusion does not imply endorsement or grant rights to the artwork.
 See [Artwork and credits](docs/BRANDING.md) for details.
 
-Last verified: 2026-12-17 at `v1.0.0` (install examples) and the `1.3.0` candidate (local source).
+Last verified: 2026-12-17 at `v1.0.0` (install examples) and the `1.3.1` candidate (local source).
