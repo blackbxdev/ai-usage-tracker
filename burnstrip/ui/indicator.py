@@ -4,6 +4,7 @@ from collections.abc import Callable, Mapping, Set
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
+from types import ModuleType
 from typing import Protocol
 from urllib.parse import urlsplit
 
@@ -37,9 +38,12 @@ class Backend(Protocol):
 
 
 class AyatanaBackend:
-    def __init__(self) -> None:
-        gi.require_version('AyatanaAppIndicator3', '0.1')
-        from gi.repository import AyatanaAppIndicator3 as App
+    def __init__(self, panel: ModuleType | None = None) -> None:
+        if panel is None:
+            gi.require_version('AyatanaAppIndicator3', '0.1')
+            from gi.repository import AyatanaAppIndicator3 as App
+        else:
+            App = panel
 
         self.status = App.IndicatorStatus
         self.indicator = App.Indicator.new('burnstrip', 'burnstrip', App.IndicatorCategory.APPLICATION_STATUS)

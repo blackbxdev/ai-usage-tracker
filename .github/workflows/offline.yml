@@ -44,10 +44,16 @@ jobs:
           sudo apt-get update -qq
           export LC_ALL=C
           packages=$(apt-get --simulate --no-install-recommends install \
-            python3-pil python3-cryptography fonts-ubuntu python3-gi gir1.2-gtk-3.0 xvfb xauth)
+            python3-pil python3-cryptography fonts-ubuntu python3-gi gir1.2-gtk-3.0 xvfb xauth \
+            dbus-daemon gir1.2-ayatanaappindicator3-0.1)
           awk '$1 == "Inst" {print $2}' <<< "$packages" | xargs -r apt-get download
           shopt -s nullglob
-          for package in *.deb; do dpkg-deb -x "$package" deps; done
+          for package in *.deb; do
+            case "$package" in
+              gir1.2-ayatanaappindicator3-*.deb) dpkg-deb -x "$package" panel ;;
+              *) dpkg-deb -x "$package" deps ;;
+            esac
+          done
       - name: Run synthetic tests without network or inherited user settings
         run: |
           root=$(mktemp -d "$RUNNER_TEMP/home.XXXXXXXX")
@@ -91,3 +97,8 @@ jobs:
               if passed[module] < floor or any(module in test.id() for test, _ in result.skipped):
                   raise SystemExit(f'::error::{module}: skipped or missing critical tests under Xvfb')
           PY
+      - name: Require real managed Ayatana startup without network
+        run: |
+          panel="$RUNNER_TEMP/panel/usr/lib/$(dpkg-architecture -qDEB_HOST_MULTIARCH)"
+          sudo unshare --net -- setpriv --reuid="$(id -u)" --regid="$(id -g)" --clear-groups --no-new-privs \
+            env -i PATH=/usr/bin:/bin bash tests/native_startup.sh "$RUNNER_TEMP/deps/usr" "$panel"
