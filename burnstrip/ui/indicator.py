@@ -12,8 +12,10 @@ from gi.repository import Gtk
 
 from ..config import Config
 from ..contracts import Snapshot, StripValue
+from .dialogs import SettingsDialog
 from .fields import PROVIDERS
 from .strip import IconCache, StripRenderer
+from .updates import Updates
 
 type Callback = Callable[[], object]
 
@@ -24,6 +26,7 @@ class Actions:
     settings: Callback
     quit: Callback
     open_url: Callable[[str], object] | None = None
+    updates: Updates | None = None
 
 
 class Backend(Protocol):
@@ -96,7 +99,7 @@ class Indicator:
         self.menu: Gtk.Menu | None = None
         self.closed = False
 
-    def _item(self, menu: Gtk.Menu, text: str, callback: Callback | None = None) -> None:
+    def _item(self, menu: Gtk.Menu, text: str, callback: Callback | None = None) -> Gtk.MenuItem:
         item = Gtk.MenuItem(label=' '.join(text.replace('\x00', '').split()), use_underline=False)
         if callback is None:
             item.set_sensitive(False)
@@ -112,6 +115,32 @@ class Indicator:
 
             item.connect('activate', activate)
         menu.append(item)
+        return item
+
+    def _open_updates(self) -> None:
+        dialog = self.actions.settings()
+        if isinstance(dialog, SettingsDialog):
+            dialog.stack.set_visible_child_name('updates')
+
+    def _watch_updates(self, menu: Gtk.Menu, updates: Updates) -> None:
+        position = len(menu.get_children())
+        row: Gtk.MenuItem | None = None
+
+        def refresh() -> None:
+            nonlocal row
+            state = updates.snapshot()
+            if row is not None:
+                row.destroy()
+                row = None
+            if state['available'] and state['latest']:
+                item = self._item(menu, f"Update available: {state['latest']}", self._open_updates)
+                menu.reorder_child(item, position)
+                item.show_all()
+                row = item
+
+        unsubscribe = updates.subscribe(refresh)
+        menu.connect('destroy', lambda _: unsubscribe())
+        refresh()
 
     def update(self, views: Mapping[str, Snapshot], config: Config) -> None:
         if self.closed:
@@ -139,6 +168,8 @@ class Indicator:
             self._item(menu, descriptions[0])
             menu.append(Gtk.SeparatorMenuItem())
         self._item(menu, 'Refresh Now', self.actions.refresh)
+        if self.actions.updates is not None:
+            self._watch_updates(menu, self.actions.updates)
         self._item(menu, 'Open Settings', self.actions.settings)
         self._item(menu, 'Quit', self.actions.quit)
         menu.show_all()

@@ -95,6 +95,15 @@ Migration from OpenRouter Lens is optional.
 Choose **Import Lens settings and usage** during setup or under **General**, review the draft, then save to import missing usage baselines.
 See [Security and privacy](SECURITY.md) for file locations and what stays on disk.
 
+### Update checks in the v1.1.0 candidate
+
+In normal mode, Burnstrip checks GitHub for stable releases every 24 hours by default, even with both providers off.
+It never installs updates.
+To opt out, clear **Open Settings → Updates → Check automatically** and click **Save**.
+Muting notifications does not stop checks, and **Check Now** still works with automatic checks off.
+Burnstrip saves the latest release notes, check times and notification choices in [local update state](SECURITY.md#what-stays-on-your-computer) (`updates.json`).
+The demo skips update checks and writes no update state.
+
 ### Customize provider icons
 
 <img src="assets/showcase/appearance-v1.png" width="700" alt="Appearance settings with provider icon previews, PNG selection and reset controls">
@@ -126,6 +135,8 @@ The installer writes the [launcher](packaging/burnstrip.desktop) and service fil
 Open **Burnstrip** from the application menu, then use **Open Settings → General → Start at login** if desired.
 If only terminal startup works, check that the service can find Python, its desktop dependencies and any enabled provider tools.
 
+v1.0.0 has no update checker.
+Once the stable v1.1.0 tag is published, follow the [manual upgrade steps](docs/UPDATES.md#moving-from-v10-manually) to install that exact version.
 To stay on v1.0.0, skip the following update commands.
 To move to the latest `main`, choose **Quit**, run these commands from a clean checkout and reopen the launcher:
 
@@ -158,4 +169,4 @@ The bundled OpenRouter and Codex favicons belong to OpenRouter and OpenAI, respe
 Their inclusion does not imply endorsement or grant rights to the artwork.
 See [Artwork and credits](docs/BRANDING.md) for details.
 
-Last verified: 2026-12-16 at `v1.0.0`.
+Last verified: 2026-12-17 at `v1.0.0` (install examples) and the `1.1.0` candidate (update checks).

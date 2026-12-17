@@ -68,6 +68,11 @@ FIELDS = {
         'enabled': Field('Desktop notifications', 'Turn off to silence all provider alerts.', True),
         'recovery': Field('Recovery notifications', 'Notify when usage returns to normal.', True),
     },
+    'updates': {
+        'automatic': Field('Check automatically', 'Check GitHub for stable Burnstrip releases.', True),
+        'interval_hours': Field('Check interval (hours)', 'Time between automatic checks.', 24, ('12', '24', '48')),
+        'notify': Field('Notify me about updates', 'Also requires desktop notifications to be on.', True),
+    },
     'advanced': {
         'stale_after_failures': Field('Failures before stale', 'Replace a value with ! after this many failed checks.', 3),
     },
@@ -83,6 +88,8 @@ def snapshot(current: dict) -> dict:
         raise ValueError('Expected Burnstrip settings version 1')
     data = {'version': 1, 'providers': {}}
     for group, fields in FIELDS.items():
+        if group == 'updates' and group not in current:
+            continue
         source = section(current, group)
         target = data['providers'] if group in PROVIDERS else data
         target[group] = {key: source.get(key, field.default) for key, field in fields.items()}

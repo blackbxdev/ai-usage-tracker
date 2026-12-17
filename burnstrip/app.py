@@ -10,6 +10,7 @@ from .scheduler import Complete, Scheduler, Work
 from .ui import OnboardingDialog, SettingsDialog
 from .ui.fields import PROVIDERS
 from .ui.preview import render
+from .updates.controller import Controller
 from gi.repository import GdkPixbuf, GLib, Gtk
 
 type Renderer = Callable[[config.Config, Mapping[str, Snapshot]], GdkPixbuf.Pixbuf]
@@ -20,6 +21,7 @@ class Runtime:
                  tests: Mapping[str, Callable[[], bool]] | None = None,
                  renderer: Renderer | None = None) -> None:
         self.demo = demo
+        self.updates: Controller | None = None
         self.first_launch = not demo and not config_path().exists()
         self.current = demo_config() if demo else config.load_config()
         self.renderer = renderer
@@ -100,6 +102,8 @@ class Runtime:
         self._activate()
 
     def _activate(self) -> None:
+        if self.updates is not None:
+            self.updates.configure(self.current)
         self.scheduler.configure(self.current)
         self._draw()
         self._tick()
@@ -108,6 +112,8 @@ class Runtime:
 
     def _tick(self) -> bool:
         self.scheduler.tick()
+        if self.updates is not None:
+            self.updates.tick()
         return True
 
     def _dispatch(self, work: Work, complete: Complete) -> None:
@@ -150,6 +156,8 @@ class Runtime:
 
     def _stop(self, _window: Gtk.Window) -> None:
         self.closed = True
+        if self.updates is not None:
+            self.updates.close()
         if self.timer:
             GLib.source_remove(self.timer)
         self.scheduler.configure({})

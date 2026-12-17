@@ -24,6 +24,19 @@ Saving an enabled provider starts recurring checks ([desktop.py](burnstrip/deskt
   The CLI manages its own sign-in and can contact its service.
   Burnstrip requests `account/rateLimits/read` and passes selected environment variables, including `HOME` and `CODEX_HOME` when set, but not `OPENROUTER_API_KEY`.
 
+### GitHub update checks in the v1.1.0 candidate
+
+In normal mode, the [update checker](burnstrip/updates/checker.py) sends an unauthenticated HTTPS `GET` to `https://api.github.com/repos/blackbxdev/burnstrip/releases/latest` even with both providers disabled.
+GitHub sees your connection's IP address and the `Burnstrip` user agent, not credentials, provider data, installed version or tracking IDs.
+Automatic checks default to 24 hours, with a 60-second startup delay when due.
+Clear **Open Settings → Updates → Check automatically** and click **Save** to stop future scheduled checks.
+Muting alerts does not stop requests, and **Check Now** can still contact GitHub.
+The demo makes no update requests and writes no update state.
+
+Release notes appear as plain text and **View Release** opens a GitHub page in your browser using a validated tag.
+The checker neither installs software nor verifies signatures.
+The [first upgrade from v1.0](docs/UPDATES.md#moving-from-v10-manually) requires a separate manual checkout of the published release.
+
 ## What stays on your computer
 
 The [path resolver](burnstrip/paths.py) uses absolute XDG locations when set.
@@ -33,6 +46,7 @@ Keep the [installed checkout](packaging/burnstrip.service.in) in a location you 
 | --- | --- |
 | `~/.config/burnstrip/` | `config.json` with preferences, source selections, optional workspace ID and custom icon paths; optional local defaults in `icons/` |
 | `~/.local/state/burnstrip/` | Usage baselines, timestamps, key or account fingerprints and notification cooldowns |
+| `~/.local/state/burnstrip/updates.json` | [Update state](burnstrip/updates/state.py): last attempt and success, retry time, cached tag and notes, notified and skipped tags, reminder time and reminded tag |
 | `~/.cache/burnstrip/` | Instance lock and rendered panel images that can contain balances |
 
 The corresponding roots are `XDG_CONFIG_HOME`, `XDG_STATE_HOME` and `XDG_CACHE_HOME`.
@@ -49,4 +63,4 @@ Treat the panel, menu, notification history and browser activity links as privat
 The activity URL can include a workspace ID and date range.
 Use [synthetic tests](CONTRIBUTING.md#run-the-tests-offline) for reproductions.
 
-Last verified: 2026-12-16 at `v1.0.0`.
+Last verified: 2026-12-17 at `1.1.0` (candidate update behavior).

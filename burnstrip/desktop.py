@@ -16,6 +16,7 @@ from .providers.openrouter import ACTIVITY, DASHBOARD, OpenRouterProvider, activ
 from .readings import Readings
 from .ui import OnboardingDialog, SettingsDialog
 from .ui.indicator import Actions, Backend, Indicator
+from .updates.controller import Controller
 from gi.repository import Gio, Gtk
 
 
@@ -69,7 +70,9 @@ class Desktop(Runtime):
         self.deliver = deliver
         self.readings: Readings | None = None
         self.dialog: SettingsDialog | None = None
-        actions = Actions(lambda: self.scheduler.tick(force=True), self.settings, self.window.destroy, self.open_url)
+        self.updates = Controller(deliver, lambda url: Gio.AppInfo.launch_default_for_uri(url, None))
+        actions = Actions(lambda: self.scheduler.tick(force=True), self.settings, self.window.destroy, self.open_url,
+                          updates=self.updates)
         self.tray = Indicator(actions, backend=backend, approved_urls={'openrouter': {ACTIVITY.url, DASHBOARD.url}})
 
     def open_url(self, url: str) -> None:
@@ -112,7 +115,8 @@ class Desktop(Runtime):
     def settings(self) -> SettingsDialog:
         if self.dialog is None:
             dialog = SettingsDialog(dict(self.current), lambda data: self.apply(data, import_usage=dialog.imported),
-                                    test_provider=self.test_provider, save_key=save_key, migrate=migrate)
+                                    test_provider=self.test_provider, save_key=save_key, migrate=migrate,
+                                    updates=self.updates)
             self.dialog = dialog
             self.dialog.connect('destroy', self._dialog_closed)
             self.dialog.show_all()
