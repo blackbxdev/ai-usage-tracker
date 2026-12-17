@@ -24,7 +24,7 @@ Saving an enabled provider starts recurring checks ([desktop.py](burnstrip/deskt
   The CLI manages its own sign-in and can contact its service.
   Burnstrip requests `account/rateLimits/read` and passes selected environment variables, including `HOME` and `CODEX_HOME` when set, but not `OPENROUTER_API_KEY`.
 
-### GitHub update checks in the 1.3.1 candidate
+### GitHub update checks in the 1.3.2 candidate
 
 In normal mode, the [update checker](burnstrip/updates/checker.py) sends an unauthenticated HTTPS `GET` to `https://api.github.com/repos/blackbxdev/burnstrip/releases/latest` even with both providers disabled.
 GitHub sees your connection's IP address and the `Burnstrip` user agent, not credentials, provider data, installed version or tracking IDs.
@@ -80,4 +80,4 @@ Use [synthetic tests](CONTRIBUTING.md#run-the-tests-offline) for reproductions.
 
 Managed migration stores normalized dependency paths and private copies of supported drop-ins (including comments) under `~/.local/share/burnstrip-managed/`. Keep backups private. The release signature does not authenticate external dependencies. Only use trusted local installations: even [preflight](docs/UPDATES.md#managed-updates) loads native panel libraries in a separate process.
 
-Last verified: 2026-12-17 at `1.3.1` (candidate source).
+Last verified: 2026-12-17 at `1.3.2` (candidate source).

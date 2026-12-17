@@ -15,13 +15,13 @@ from .providers.codex import CodexProvider
 from .providers.openrouter import ACTIVITY, DASHBOARD, OpenRouterProvider, activity_url
 from .readings import Readings
 from .ui import OnboardingDialog, SettingsDialog
-from .ui.indicator import Actions, Backend, Indicator
+from .ui.indicator import Actions, AyatanaBackend, Backend, Indicator
 from .updates.controller import Controller
 from .updates.installer import InstallerBridge, ManagedInstall
 from .updates.helper import Independent
 from .updates.dependencies import configured
 from .updates.probe import load_panel
-from gi.repository import Gio, Gtk
+from gi.repository import Gio, GLib, Gtk
 
 
 @contextmanager
@@ -66,14 +66,28 @@ def set_login(enabled: bool) -> None:
     startup.set_login(enabled)
 
 
+class StartupError(RuntimeError):
+    pass
+
+
 class Desktop(Runtime):
     def __init__(self, *, backend: Backend | None = None, deliver: Callable[[Alert], None] = notify,
                  managed: ManagedInstall | Independent | None = None) -> None:
         self.router = OpenRouterProvider(get_key)
+        panel = None
         if isinstance(managed, Independent):
-            deps = configured(managed.root)
-            load_panel(deps)
-            self.codex = CodexProvider(deps.codex(), search_path=deps.bins)
+            try:
+                deps = configured(managed.root)
+            except (ValueError, OSError) as exc:
+                raise StartupError('Check the managed dependency record and migration backups.') from exc
+            try:
+                panel = load_panel(deps)
+            except (ImportError, ValueError, OSError, GLib.Error, AttributeError, RuntimeError) as exc:
+                raise StartupError('Check the managed Ayatana typelib, libraries and permissions.') from exc
+            try:
+                self.codex = CodexProvider(deps.codex(), search_path=deps.bins)
+            except (ValueError, OSError) as exc:
+                raise StartupError('Check the managed Codex executable and directory permissions.') from exc
         else:
             self.codex = CodexProvider()
         super().__init__(adapters=(self.router, self.codex))
@@ -84,6 +98,11 @@ class Desktop(Runtime):
         self.installer = InstallerBridge(self.updates, managed)
         actions = Actions(lambda: self.scheduler.tick(force=True), self.settings, self.window.destroy, self.open_url,
                           updates=self.updates, analytics=self.open_analytics)
+        if backend is None:
+            try:
+                backend = AyatanaBackend(panel)
+            except (ImportError, ValueError, OSError, GLib.Error, AttributeError, RuntimeError) as exc:
+                raise StartupError('Check Ayatana indicator support and the graphical session.') from exc
         self.tray = Indicator(actions, backend=backend, approved_urls={'openrouter': {ACTIVITY.url, DASHBOARD.url}})
 
     def open_url(self, url: str) -> None:

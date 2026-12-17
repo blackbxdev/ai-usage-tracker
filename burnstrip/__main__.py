@@ -17,7 +17,7 @@ def main() -> int:
         if args.demo:
             Runtime(demo=True).run()
         else:
-            from .desktop import Desktop, instance
+            from .desktop import Desktop, StartupError, instance
             with instance() as acquired:
                 if acquired:
                     import os
@@ -30,7 +30,12 @@ def main() -> int:
                             and (ROOT / 'current').resolve() == Path.cwd()):
                         managed = Independent(ROOT)
                         GLib.idle_add(ready)
-                    Desktop(managed=managed).run()
+                    try:
+                        desktop = Desktop(managed=managed)
+                    except StartupError as exc:
+                        print(f'Cannot start Burnstrip. {exc} See docs/UPDATES.md.', file=sys.stderr)
+                        return 1
+                    desktop.run()
     except ConfigError:
         print('Cannot load Burnstrip settings. Check the configuration file.', file=sys.stderr)
         return 1
