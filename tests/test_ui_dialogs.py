@@ -44,6 +44,14 @@ class DialogTests(unittest.TestCase):
         dialog.show_all()
         return dialog
 
+    def test_settings_buttons_clear_window_edges(self) -> None:
+        dialog = self.settings()
+        for response in (Gtk.ResponseType.CANCEL, Gtk.ResponseType.OK):
+            button = dialog.get_widget_for_response(response)
+            x, y = button.translate_coordinates(dialog, 0, 0)
+            self.assertGreaterEqual(dialog.get_allocated_width() - x - button.get_allocated_width(), 16)
+            self.assertGreaterEqual(dialog.get_allocated_height() - y - button.get_allocated_height(), 16)
+
     def test_save_roundtrip(self) -> None:
         del self.current['updates']
         self.current['providers']['codex']['unknown'] = 'not a setting'
