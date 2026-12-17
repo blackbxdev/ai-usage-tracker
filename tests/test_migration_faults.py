@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from burnstrip.updates import manage, release
-from burnstrip.updates.dependencies import CODEX, PANEL
+from burnstrip.updates.dependencies import CODEX, PANEL, TYPE, Dependencies
 
 
 class MigrationFaults(unittest.TestCase):
@@ -31,7 +31,7 @@ class MigrationFaults(unittest.TestCase):
         self.root = home / 'managed'
         self.enterContext(patch.object(manage, 'ROOT', self.root))
         self.enterContext(patch.object(manage, 'git', return_value=b'https://github.com/blackbxdev/burnstrip.git'))
-        self.enterContext(patch('burnstrip.updates.dependencies.Dependencies.probe'))
+        self.probe = self.enterContext(patch.object(Dependencies, 'probe', autospec=True))
         payload = release.archive({'burnstrip/version.py': Path('burnstrip/version.py').read_bytes()})
         self.enterContext(patch.object(manage, 'package', return_value=payload))
 
@@ -81,6 +81,31 @@ class MigrationFaults(unittest.TestCase):
         for path in self.drops:
             self.assertEqual((self.root / path.name).read_bytes(), before[path][0])
         self.assertEqual(list(self.desktop.parent.iterdir()), [self.desktop])
+
+    def test_codex_becomes_group_writable_during_staging(self) -> None:
+        before = self.snapshot()
+        binary = Path.home() / 'bin/codex'
+        binary.parent.mkdir()
+        binary.touch(mode=0o700)
+        types = Path.home() / '.local/lib/girepository-1.0'
+        types.mkdir(parents=True)
+        (types / TYPE).touch()
+        self.probe.side_effect = Dependencies.check_paths
+        replace = manage.replace
+
+        def stage(path: Path, data: bytes, mode: int = 0o600) -> None:
+            replace(path, data, mode)
+            if path == self.root / 'dependencies':
+                binary.chmod(0o775)
+
+        replies = [str(self.unit), 'inactive', ' '.join(map(str, self.drops))]
+        with patch.object(manage, 'replace', stage), patch.object(manage, 'ctl', side_effect=replies) as ctl:
+            with self.assertRaisesRegex(manage.UnsafeLayout, 'Codex executable target'):
+                manage.manage('migrate', 'ab' * 32)
+        self.assertEqual(self.probe.call_count, 2)
+        self.assertTrue(all(call.args[0] == 'show' for call in ctl.call_args_list))
+        self.assertEqual(self.snapshot(), before)
+        self.assertEqual(self.login.readlink(), self.unit)
 
     def test_daemon_reload_failure(self) -> None:
         self.check_restore('reload')

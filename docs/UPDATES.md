@@ -134,9 +134,45 @@ This stores a private `policy` instead of a `pin`. It binds the two package dige
 If this fails, keep the old app running. Check the official origin, clean exact tag and `systemctl --user show -p DropInPaths burnstrip.service`. Don't post file contents. Stay on manual updates if your setup differs. The [validator](../burnstrip/updates/dependencies.py) accepts no overrides except these optional files under `${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/burnstrip.service.d/`:
 
 * `20-codex-path.conf`: `[Service]` followed by `Environment="PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin"`. The first local `codex` must be executable. Other supported home locations include `bin`, `.npm-global/bin`, `.local/share/pnpm`, `.cargo/bin` and `.nvm/versions/node/v22.1.0/bin` (substitute your version). A CLI symlink may point inside a supported local installation tree. Include the interpreter directory for Node scripts. Only the Codex child receives this PATH.
-* `30-ayatana.conf`: `[Service]` followed by `Environment=GI_TYPELIB_PATH=%h/.local/lib/girepository-1.0` and optionally `Environment=LD_LIBRARY_PATH=%h/.local/lib` on a separate line. Use one directory per variable. The host multiarch directory may follow `lib`, including under `.local/ayatana/usr/lib`. Without an explicit library directory the probe checks the typelib directory's parent for known library names before relying on system libraries. Neither search variable is forwarded.
+* `30-ayatana.conf`: `[Service]` followed by `Environment=GI_TYPELIB_PATH=%h/.local/share/girepository-1.0` or `Environment=GI_TYPELIB_PATH=%h/.local/lib/girepository-1.0`.
+  The [probe](../burnstrip/updates/probe.py) exposes only the regular `AyatanaAppIndicator3-0.1.typelib` file from that directory.
+  For a local library add `Environment=LD_LIBRARY_PATH=%h/.local/lib` on a separate line.
+  The host multiarch directory may follow `lib`, including under `.local/ayatana/usr/lib`.
+  Without that assignment, the `lib` layout checks known library names in the typelib directory's parent; the `share` layout uses system libraries only.
+  Never use `share` as a library directory.
+  Neither search variable is forwarded.
 
 Use `%h` or your absolute home path, one assignment per line, ASCII files up to 4096 bytes, no shell expressions, empty PATH elements or extra directives. Local directories and files must be user-owned and not group/world writable. Only use trusted dependencies: the probe loads native libraries, but doesn't execute Codex or test login. With no Codex drop-in the ordinary service PATH applies and Codex is optional.
+
+#### If preflight reports group write
+
+Keep the old app running.
+The [preflight command](../burnstrip/updates/manage.py) reports missing keyless tools alongside launcher errors, but never reads dependency paths from unsafe drop-ins.
+Rerun after each repair to expose checks that were blocked.
+Group names and current group membership do not establish trust.
+
+1. Review the physical path from home through `systemd/user` and the Burnstrip drop-in directory above.
+   Stop if ownership, writable parents, ACLs, links or unexpected files cast doubt on the installation.
+   Verify contents independently; changing permissions cannot undo tampering.
+2. For a verified user-owned `burnstrip.service.d` at `0775` with trusted parents, remove group write on that directory alone (`chmod g-w` to reach `0755`).
+   Recheck the entries after securing the directory.
+   For verified single-link regular files `20-codex-path.conf` and `30-ayatana.conf` at `0664`, remove group write individually (`0644`) or recreate them privately at `0600` from trusted text.
+   Never run recursive permission changes or use `sudo`.
+3. Leave NVM untouched if its directories or resolved executable are writable by others.
+   Install an independently authenticated standalone Codex binary as `~/.local/burnstrip-codex/bin/codex` in a fresh private tree under a trusted `.local` (directories and executable `0700`).
+   Do not copy or link the suspect installation, use a wrapper, or change your shell PATH.
+   Use just these lines in Burnstrip's `20-codex-path.conf`:
+
+   ```ini
+   [Service]
+   Environment="PATH=%h/.local/burnstrip-codex/bin:/usr/bin:/bin"
+   ```
+
+4. Verify the Ayatana installation independently and rerun preflight with the intended trust mode.
+   If the verifier is missing, follow [keyless setup](#keyless-opt-in) before expecting a native probe or success.
+   Stay on manual updates if you cannot verify any dependency.
+
+#### Release verification
 
 For isolated QA, `preflight` also works from a trusted candidate checkout before the tag exists.
 It checks the configured origin, launcher and dependencies, not the release, and prints `Release not verified`.

@@ -109,13 +109,20 @@ print(helper.execute(root, Service(root), sys.argv[4] or None).outcome)
         managed = self.root / 'managed'
         payload = release.archive({'burnstrip/version.py': (self.root / 'current/burnstrip/version.py').read_bytes()})
         pin = (self.root / 'pin').read_bytes()
+        original = unit.read_bytes()
+        phases: list[tuple[bool, bool]] = []
+
+        def record_probe() -> None:
+            self.assertEqual(unit.read_bytes(), original)
+            phases.append((managed.exists(), (managed / 'dependencies').is_file()))
+
         with (patch.dict(os.environ, XDG_CONFIG_HOME=str(self.root / 'config'), XDG_DATA_HOME=str(self.root / 'data')),
               patch.object(manage, 'ROOT', managed), patch.object(manage, 'package', return_value=payload),
               patch.object(manage, 'git', return_value=b'https://github.com/blackbxdev/burnstrip.git'),
-              patch('burnstrip.updates.dependencies.Dependencies.probe') as probe,
+              patch('burnstrip.updates.dependencies.Dependencies.probe', side_effect=record_probe),
               patch.object(manage, 'ctl', side_effect=[str(unit), 'inactive', ''] * 2 + ['', ''])):
             manage.manage('migrate', pin.hex())
-            probe.assert_called_once_with()
+            self.assertEqual(phases, [(False, False), (True, True)])
         self.assertEqual((managed / 'pin').read_bytes(), pin)
         self.assertIn('Type=notify', login.read_text())
         self.assertIn(f'WorkingDirectory={managed}/bootstrap\n', login.read_text())

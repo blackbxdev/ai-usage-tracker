@@ -26,7 +26,7 @@ def replace(path: Path, data: bytes, mode: int = 0o600) -> None:
         temp.replace(path)
 
 
-def migrate(pin: bytes | None) -> None:
+def migrate(pin: bytes | None, *, paths_only: bool = False) -> None:
     base = Path.cwd()
     config = Path(os.environ.get('XDG_CONFIG_HOME') or Path.home() / '.config')
     data = Path(os.environ.get('XDG_DATA_HOME') or Path.home() / '.local/share')
@@ -61,6 +61,9 @@ def migrate(pin: bytes | None) -> None:
         raise UnsafeLayout('Managed directory exists; follow docs/UPDATES.md recovery first')
     deps, drops = inspect()
     if pin is None:
+        if paths_only:
+            deps.check_paths()
+            return
         deps.probe()
         print(f'{TAG}: launcher and dependencies checked ({len(drops)} supported drop-ins). '
               'Release not verified: migrate requires a clean exact tag. Keep running until verified.')
@@ -92,6 +95,7 @@ def migrate(pin: bytes | None) -> None:
         for _, _, _, fd in os.fwalk('.', topdown=False, dir_fd=store.fd):
             os.fchmod(fd, 0o700)
             os.fsync(fd)
+        deps.probe()
         if inspect() != (deps, drops):
             raise UnsafeLayout('Launcher changed; check backups before retrying')
         modes = {path: path.stat().st_mode & 0o777 for path in (unit, desktop, *drops)}
@@ -121,6 +125,13 @@ def manage(action: str, trusted_hex: str = '', *, keyless: bool = False) -> None
         try:
             sigstore.dependencies()
         except sigstore.Unavailable as exc:
+            if action == 'preflight':
+                try:
+                    migrate(None, paths_only=True)
+                except UnsafeLayout as issue:
+                    raise UnsafeLayout(f'{exc}\n{issue}') from None
+                except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):
+                    raise UnsafeLayout(f'{exc}\nCheck the launcher and user manager (docs/UPDATES.md)') from None
             raise UnsafeLayout(str(exc)) from exc
         return migrate(None if action == 'preflight' else sigstore.POLICY)
     if action == 'preflight':
