@@ -34,19 +34,12 @@ def load_native(deps: Dependencies):
         for path in libraries:
             name, _, suffix = path.name.partition('.so.')
             (Path(scoped.name) / f'{name}.so.{suffix.split(".")[0]}').symlink_to(path)
-        if hasattr(repo, 'prepend_library_path'):
-            repo.prepend_library_path(scoped.name)
-        else:
-            # Ubuntu 24.04's PyGObject does not expose this GIRepository 1.0 API.
-            prepend = CDLL('libgirepository-1.0.so.1').g_irepository_prepend_library_path
-            prepend.argtypes = [c_char_p]
-            prepend.restype = None
-            prepend(fsencode(scoped.name))
+        _prepend('prepend_library_path', scoped.name)
     if types:
         # Only expose this one file, even when the local directory also ships GTK.
         with TemporaryDirectory(dir=Path.home()) as tmp:
             (Path(tmp) / TYPE).symlink_to(types / TYPE)
-            repo.prepend_search_path(tmp)
+            _prepend('prepend_search_path', tmp)
             repo.require('AyatanaAppIndicator3', '0.1')
             if Path(repo.get_typelib_path('AyatanaAppIndicator3')).resolve() != types / TYPE:
                 raise ImportError
@@ -56,6 +49,19 @@ def load_native(deps: Dependencies):
         gi.require_version('AyatanaAppIndicator3', '0.1')
         from gi.repository import AyatanaAppIndicator3
     return AyatanaAppIndicator3
+
+
+def _prepend(method: str, directory: str) -> None:
+    import gi
+    bound = getattr(gi.Repository.get_default(), method, None)
+    if bound is not None:
+        bound(directory)
+        return
+    # Ubuntu 24.04's PyGObject omits both GIRepository 1.0 path setters.
+    prepend = getattr(CDLL('libgirepository-1.0.so.1'), 'g_irepository_' + method)
+    prepend.argtypes = [c_char_p]
+    prepend.restype = None
+    prepend(fsencode(directory))
 
 
 if __name__ == '__main__':
