@@ -18,6 +18,7 @@ from .ui import OnboardingDialog, SettingsDialog
 from .ui.indicator import Actions, Backend, Indicator
 from .updates.controller import Controller
 from .updates.installer import InstallerBridge, ManagedInstall
+from .updates.helper import Independent
 from gi.repository import Gio, Gtk
 
 
@@ -65,7 +66,7 @@ def set_login(enabled: bool) -> None:
 
 class Desktop(Runtime):
     def __init__(self, *, backend: Backend | None = None, deliver: Callable[[Alert], None] = notify,
-                 managed: ManagedInstall | None = None) -> None:
+                 managed: ManagedInstall | Independent | None = None) -> None:
         self.router = OpenRouterProvider(get_key)
         self.codex = CodexProvider()
         super().__init__(adapters=(self.router, self.codex))

@@ -170,16 +170,22 @@ class Store:
 
 
 @contextmanager
-def locked(root: Path) -> Iterator[Store]:
+def opened(root: Path) -> Iterator[Store]:
     if os.geteuid() == 0 or os.getuid() != os.geteuid() or root != root.resolve(strict=True):
         raise UnsafeLayout
     _private_directory(root)
     fd = os.open(root, os.O_DIRECTORY | os.O_NOFOLLOW)
     try:
-        try:
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError as exc:
-            raise Busy from exc
         yield Store(root, fd)
     finally:
         os.close(fd)
+
+
+@contextmanager
+def locked(root: Path) -> Iterator[Store]:
+    with opened(root) as store:
+        try:
+            fcntl.flock(store.fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as exc:
+            raise Busy from exc
+        yield store
