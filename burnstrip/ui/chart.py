@@ -13,6 +13,7 @@ class Chart(Gtk.EventBox):
         self._plot: Plot | None = None
         self._series: Series | None = None
         self._selected: int | None = None
+        self._pointer: tuple[int, int] | None = None
         grid = Gtk.Grid(column_spacing=10, row_spacing=4)
         self.add(grid)
         scale = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, homogeneous=True)
@@ -42,29 +43,31 @@ class Chart(Gtk.EventBox):
                         | Gdk.EventMask.BUTTON_PRESS_MASK)
         self.connect('motion-notify-event', self._motion)
         self.connect('button-press-event', self._motion)
-        self.connect('leave-notify-event', lambda *_: self._select(None))
+        self.connect('leave-notify-event', self._leave)
         self.connect('key-press-event', self._key)
         self.connect('focus-in-event', lambda *_: self._focus())
-        self.connect('focus-out-event', lambda *_: self._select(None))
+        self.connect('focus-out-event', self._clear)
         self.connect('style-updated', lambda *_: self._render())
         self._area.connect('size-allocate', self._resize)
 
     def set_plot(self, plot: Plot, stamp: Callable[[float], str],
                  value: Callable[[float], str]) -> None:
         self._plot, self._stamp, self._value = plot, stamp, value
-        self._selected = None
         self.get_accessible().set_name(f'{plot.metric.capitalize()} chart')
         self._render()
 
     def _resize(self, _, rect: Gdk.Rectangle) -> None:
         if self._series is None or self._base.size != (rect.width, rect.height):
             self._render()
+        elif self._pointer is not None:
+            self._inspect()
 
     def _render(self) -> None:
         if self._plot is None:
             return
         width = max(2, self._area.get_allocated_width())
         height = max(10, self._area.get_allocated_height())
+        previous = self._series
         series = Series(self._plot, width)
         self._series = series
         color = self.get_style_context().get_color(Gtk.StateFlags.NORMAL)
@@ -79,10 +82,16 @@ class Chart(Gtk.EventBox):
         self._times[1].set_visible(width > 3 * max(
             self.create_pango_layout(label.get_text()).get_pixel_size()[0] + 12
             for label in self._times))
-        selected = self._selected
-        if selected is not None and selected >= len(series.marks):
-            selected = None
-        self._select(selected)
+        if self._pointer is not None:
+            self._select(self._hit())
+            return
+        index = self._selected
+        if previous and index is not None and previous.plot.metric == series.plot.metric:
+            mark = previous.marks[index]
+            segment = range(series.count) if index < previous.count else range(series.count, len(series.marks))
+            self._select(next((i for i in segment if series.marks[i] == mark), None))
+        else:
+            self._select(None)
 
     def _select(self, index: int | None) -> None:
         series = self._series
@@ -111,12 +120,30 @@ class Chart(Gtk.EventBox):
     def _motion(self, _, event: Gdk.Event) -> None:
         if event.type == Gdk.EventType.BUTTON_PRESS:
             self.grab_focus()
-        if self._series is None:
-            return
-        x, y = self.translate_coordinates(self._area, int(event.x), int(event.y))
-        index = self._series.hit(x, y) if 0 <= y < self._base.height else None
+        self._pointer = int(event.x), int(event.y)
+        self._inspect()
+
+    def _hit(self) -> int | None:
+        if self._series is None or self._pointer is None:
+            return None
+        point = self.translate_coordinates(self._area, *self._pointer)
+        if point is None:
+            return None
+        x, y = point
+        return self._series.hit(x, y) if 0 <= y < self._base.height else None
+
+    def _inspect(self) -> None:
+        index = self._hit()
         if index != self._selected:
             self._select(index)
+
+    def _leave(self, *_args) -> None:
+        if self._pointer is not None:
+            self._clear()
+
+    def _clear(self, *_args) -> None:
+        self._pointer = None
+        self._select(None)
 
     def _focus(self) -> None:
         if self._series and self._series.count and self._selected is None:
@@ -134,5 +161,6 @@ class Chart(Gtk.EventBox):
         }
         if event.keyval not in destinations:
             return False
+        self._pointer = None
         self._select(destinations[event.keyval])
         return True

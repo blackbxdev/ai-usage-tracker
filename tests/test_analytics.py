@@ -151,19 +151,21 @@ class AnalyticsTests(unittest.TestCase):
         router_widgets = window.pages[1].get_children()
         self.assertIn('Last provider reading · Jan 15 Fri 3:00 AM',
                       [w.get_text() for w in router_widgets if isinstance(w, Gtk.Label)])
-        tips = [bar.get_tooltip_text() for box in router_widgets if isinstance(box, Gtk.Box)
-                for bar in box.get_children() if bar.get_tooltip_text()]
-        self.assertIn('Jan 14 Thu 3:00 AM · no reading', tips)
+        chart = window.router_plot.chart
+        self.assertEqual(chart._times[0].get_text(), 'Jan 14 Thu 3:00 AM')
+        self.assertIn('No readings', chart.get_accessible().get_description())
         bars = [child.get_fraction() for child in window.pages[0].get_children()
                 if isinstance(child, Gtk.ProgressBar)]
         self.assertEqual(bars, [0, 0.74])
-        for index in range(3):
-            window.tabs.set_current_page(index)
+        self.assertEqual(window.hours, 24)
+        for index, hours in enumerate((1, 6, 24, 168, 720)):
+            window.tabs.set_current_page(index % 3)
             window.period.set_active(index)
             while Gtk.events_pending():
                 Gtk.main_iteration_do(False)
-            plots = [child for child in window.pages[2].get_children() if isinstance(child, Gtk.Box)]
-            self.assertEqual([len(plot.get_children()) for plot in plots], [(24, 28, 30)[index]] * 2)
+            for view in (window.overview_plot, window.router_plot, window.quota_plot):
+                plot = view.chart._plot
+                self.assertEqual((plot.start, plot.end), (NOW - hours * 3600, NOW))
         self.assertEqual(opened, [])
         for button in window.links:
             button.clicked()
