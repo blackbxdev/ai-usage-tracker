@@ -13,7 +13,7 @@ Open the menu to check spending per minute, usage totals and reset times.
 
 <img src="assets/showcase/panel-v1.png" width="302" alt="OpenRouter balance of $42.75 and 74% of the weekly Codex allowance remaining">
 
-All screenshots show v1.0 with sample data.
+The panel, menu and settings examples show v1.0 with sample data.
 The menu example omits local usage totals.
 [Try the offline demo](#quickstart-try-the-offline-demo) or [install v1.0.0](#install-update-or-uninstall).
 
@@ -23,7 +23,7 @@ The menu example omits local usage totals.
 
 ## Quickstart: try the offline demo
 
-Testing the **1.3.2 candidate** from this tree?
+Testing the [Analytics preview](docs/ANALYTICS.md) from this development tree?
 Run `python3 -m burnstrip --demo` here and select **Open Analytics** to explore the sample readings in memory.
 Provider links are disabled in demo Analytics.
 
@@ -103,12 +103,15 @@ See [Security and privacy](SECURITY.md) for file locations and what stays on dis
 
 ### Local Analytics
 
-Choose **Open Analytics** in the panel menu for an overview, OpenRouter key usage and Codex allowance charts.
-Choose **24h**, **7d** or **30d** to change the chart range.
-Gaps mean no reading, not zero usage.
-Local spending covers only the observed interval; a next-day projection appears only with enough recent data.
+In the 1.4 development tree, choose **Open Analytics** in the panel menu.
+Start on **Overview** to check your balance, spending, estimated runway and both Codex allowances.
+Choose the last hour, 6 hours, 24 hours (default), 7 days or 30 days.
+Hover over a chart or focus it and use **←** and **→** to inspect readings.
+Check coverage before comparing totals: gaps do not mean zero usage.
 The [history](burnstrip/analytics/__init__.py) uses accepted polls, not connection tests, and needs no extra requests.
-OpenRouter dashboard and activity links are in Analytics.
+See [OpenRouter and Codex examples](docs/ANALYTICS.md) for chart units, reset times and when forecasts appear.
+
+![Analytics preview with synthetic data: $56.98 balance, $8.63 observed spend and 46% session allowance left](assets/showcase/analytics-overview.png)
 
 ### Update checks in the 1.3.2 candidate
 
@@ -187,4 +190,4 @@ The bundled OpenRouter and Codex favicons belong to OpenRouter and OpenAI, respe
 Their inclusion does not imply endorsement or grant rights to the artwork.
 See [Artwork and credits](docs/BRANDING.md) for details.
 
-Last verified: 2026-12-17 at `v1.0.0` (install examples) and the `1.3.2` candidate (local source).
+Last verified: 2026-12-18 at `e9a24c9` (Analytics preview); install examples still target `v1.0.0`.
