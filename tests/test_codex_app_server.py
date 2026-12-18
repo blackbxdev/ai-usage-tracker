@@ -5,7 +5,6 @@ from pathlib import Path
 from time import monotonic
 
 from burnstrip.config import default_config
-from burnstrip.contracts import Provider
 from burnstrip.providers.codex import CodexError, CodexProvider
 
 
@@ -30,7 +29,7 @@ class CodexTests(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.cli = Path(temp.name) / 'fake codex'
-        self.provider: Provider = CodexProvider(executable=str(self.cli), timeout=2)
+        self.provider = CodexProvider(executable=str(self.cli), timeout=2)
         self.settings = default_config()['providers']['codex']
         self.settings['enabled'] = True
         self.week = {'windowDurationMins': 10080, 'usedPercent': 26, 'resetsAt': 1800000000}
@@ -62,9 +61,19 @@ class CodexTests(unittest.TestCase):
         lines = [line.text for line in snapshot.menu]
         self.assertIn('Session (5h): 0% remaining', lines)
         self.assertIn('Banked reset credits: 2', lines)
+        self.assertEqual(snapshot.banked_resets, 2)
         self.assertIn('Codex credits: 1,235 (not USD)', lines)
         self.assertTrue(any(line.startswith('Resets: ') for line in lines))
         self.assertNotIn('private', repr(snapshot))
+
+    def test_only_bounded_integer_reset_counts_are_available(self) -> None:
+        for raw in (True, False, -1, 2**63, 1.5, '3', None, {}, []):
+            with self.subTest(raw=raw):
+                self.reply(rateLimits={'primary': self.week, 'credits': {'balance': '99'}},
+                           rateLimitResetCredits={'availableCount': raw})
+                sample = self.provider.poll(self.settings)
+                self.assertIsNone(sample.banked_resets)
+                self.assertEqual(sample.strip.text, '74%')
 
     def test_session_from_codex_bucket_with_hidden_credits(self) -> None:
         self.reply(rateLimits={'primary': self.week}, rateLimitsByLimitId={

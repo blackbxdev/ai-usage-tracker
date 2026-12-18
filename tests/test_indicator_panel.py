@@ -90,10 +90,15 @@ class IndicatorTests(unittest.TestCase):
         quota = Quota(100, 'sample', (Window(18000, 5), Window(604800, 74)))
         codex = CodexSnapshot(StripValue('74%', 'Weekly remaining'), (
             MenuLine('Session (5h): 5% remaining'), MenuLine('Weekly (7d): 74% remaining'),
-            MenuLine('Resets: Fri 10:00')), quota=quota, resets=((2, 200),))
+            MenuLine('Resets: Fri 10:00'), MenuLine('Banked reset credits: 99')),
+            quota=quota, resets=((2, 200),), banked_resets=0)
         self.indicator.update({'codex': codex}, self.config)
         self.assertIn('Session (5h): 5% remaining · Critical', self.labels())
         self.assertIn('Weekly (7d): 74% remaining · Resets: Fri 10:00', self.labels())
+        self.assertEqual([s for s in self.labels() if s.startswith('Banked')], ['Banked reset credits: 0'])
+        self.config['providers']['codex']['show_credits'] = False
+        self.indicator.update({'codex': codex}, self.config)
+        self.assertFalse(any(s.startswith('Banked') for s in self.labels()))
 
     def test_compact_shared_warning_and_demo_allowance(self) -> None:
         self.compact()

@@ -83,6 +83,9 @@ The [adapter](burnstrip/providers/codex.py) asks the CLI app-server for rate lim
 Choose **weekly** (7 days) or **session** (5 hours) for the percentage **remaining**.
 If the CLI omits the selected window, try the other metric.
 Optional credit counts are not dollars.
+With **Show credits** on, the Codex menu shows banked reset credits separately from scheduled resets.
+Analytics → **Overview** and **Codex** show the current count even if hidden in the menu.
+Zero means none remain. A missing or invalid count or a failed refresh shows as unavailable in Analytics and removes the menu count. Burnstrip never saves this count to history.
 In v1.0.0, **Show models** does not add model availability to the menu.
 
 ### Alerts and settings

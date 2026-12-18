@@ -6,6 +6,7 @@ from .analytics import Analytics
 from .contracts import Provider, Snapshot
 from .demo import SampleCodex, SampleOpenRouter, demo_config
 from .paths import config_path
+from .providers.codex import CodexSnapshot
 from .registry import Registry
 from .scheduler import Complete, Scheduler, Work
 from .ui import OnboardingDialog, SettingsDialog
@@ -92,6 +93,9 @@ class Runtime:
         self.analytics_window = None
 
     def _refresh_views(self) -> None:
+        # Failed, pending-first and disabled slots have no current Codex snapshot.
+        if not isinstance(self.scheduler.views().get('codex'), CodexSnapshot):
+            self.analytics.banked_resets = None
         if self.analytics_window is not None:
             self.analytics_window.refresh(self.current)
         self._draw()
