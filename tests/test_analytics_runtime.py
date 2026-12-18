@@ -101,6 +101,76 @@ class AnalyticsRuntime(Isolated):
         self.assertIsNone(self.history.usage)
         self.assertEqual(self.history.banked_resets, 0)
 
+    def activate_keyring(self) -> None:
+        self.router['credential_source'] = 'keyring'
+        self.app.apply(self.data)
+        self.flush()
+        self.assertIsNotNone(self.history.usage)
+        self.balance.return_value = router(NOW + 901, 3)
+        self.history.clock = lambda: NOW + 902
+
+    def submit_key(self) -> None:
+        from gi.repository import Gtk
+
+        dialog = self.app.settings()
+        dialog.fields['openrouter.credential_source'].set_active_id('keyring')
+        dialog.key_entry.set_text('sample-only')
+        dialog.response(Gtk.ResponseType.OK)
+
+    def test_key_replacement_keeps_codex_snapshot_and_recovers(self) -> None:
+        self.activate_keyring()
+        codex = self.app.scheduler.views()['codex']
+        with patch('burnstrip.credentials.save_key') as write:
+            self.submit_key()
+        write.assert_called_once_with('sample-only')
+        self.assertIsNone(self.app.dialog)
+        self.assertIsNone(self.history.usage)
+        self.assertIs(self.app.scheduler.views()['codex'], codex)
+        self.flush()
+        self.assertEqual(self.history.usage, self.balance.return_value.usage)
+
+    def test_key_replacement_retires_only_router_even_if_config_save_fails(self) -> None:
+        self.activate_keyring()
+        self.quota.return_value = replace(reading(NOW + 901, 60), menu=self.quota.return_value.menu)
+        self.app.scheduler.tick(force=True)
+        with (patch('burnstrip.credentials.save_key') as write,
+              patch('burnstrip.config.save_config', side_effect=OSError) as save):
+            self.submit_key()
+        write.assert_called_once()
+        save.assert_called_once()
+        self.assertIsNone(self.history.usage)
+        self.flush()
+        self.assertIsNone(self.history.usage)
+        self.assertEqual(self.history.router[-1].at, NOW + 900)
+        self.assertEqual(self.history.codex[-1].at, NOW + 901)
+        self.balance.return_value = router(NOW + 902, 4, key='replacement')
+        self.app.scheduler.tick()
+        self.flush()
+        self.assertEqual(self.history.usage, self.balance.return_value.usage)
+
+    def test_failed_key_write_keeps_live_and_pending_router(self) -> None:
+        self.activate_keyring()
+        self.app.scheduler.tick(force=True)
+        previous = self.history.usage
+        with (patch('burnstrip.credentials.save_key', side_effect=OSError) as write,
+              patch('burnstrip.config.save_config') as save):
+            self.submit_key()
+        write.assert_called_once()
+        save.assert_not_called()
+        self.assertIs(self.history.usage, previous)
+        self.flush()
+        self.assertEqual(self.history.usage, self.balance.return_value.usage)
+
+    def test_inactive_keyring_write_preserves_environment_poll(self) -> None:
+        self.app.scheduler.tick(force=True)
+        previous = self.history.usage
+        with patch('burnstrip.credentials.save_key') as write, patch('burnstrip.config.save_config', side_effect=OSError):
+            self.submit_key()
+        write.assert_called_once()
+        self.assertIs(self.history.usage, previous)
+        self.flush()
+        self.assertEqual(self.history.usage, self.balance.return_value.usage)
+
     def test_connection_tests_and_retired_failures_leave_live_state_intact(self) -> None:
         self.balance.side_effect = self.quota.side_effect = OSError
         for provider in ('openrouter', 'codex'):
