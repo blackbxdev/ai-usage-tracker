@@ -6,7 +6,7 @@ from itertools import pairwise
 from pathlib import Path
 from re import fullmatch
 from time import time
-from typing import Final, NamedTuple
+from typing import Final, Literal, NamedTuple, assert_never
 
 from ..config import ConfigError, Document, Json, read_document, write_document
 from ..contracts import Snapshot
@@ -43,7 +43,7 @@ def buckets(points: Iterable[tuple[float, float | None]], now: float, hours: int
 
 
 def projected_day(points: Sequence[Spend], now: float) -> float | None:
-    """Extrapolate usage, not balance changes (which include deposits)."""
+    """Legacy hourly estimate. Use metrics.router_summary for live forecasts."""
     recent = [(p.at, p.total) for p in points if 0 <= now - p.at <= DAY]
     if not recent or now - recent[-1][0] > STEP:
         return None
@@ -92,6 +92,10 @@ class Analytics:
         self.usage: OpenRouterUsage | None = None
         self.resets: dict[int, int] = {}
         self.banked_resets: int | None = None
+        # Live-only provenance. Slot boundaries survive same-slot replacements.
+        self.reset_since: dict[int, float] = {}
+        self.breaks: dict[int, set[float]] = {18000: set(), 604800: set()}
+        self.router_after: float = -1
         self._keys = ['', '']
         if demo:
             return
@@ -120,6 +124,19 @@ class Analytics:
         except (ConfigError, OSError):
             self.warning = 'Saved history unavailable.'
 
+    def invalidate(self, provider: Literal['openrouter', 'codex']) -> None:
+        """Call on failed polls, disable or reconfiguration, even with the UI closed."""
+        match provider:
+            case 'openrouter':
+                self.usage = None
+                self.router_after = self.router[-1].at if self.router else -1
+            case 'codex':
+                self.resets.clear()
+                self.reset_since.clear()
+                self.banked_resets = None
+            case other:
+                assert_never(other)
+
     def accept(self, sample: Snapshot) -> None:
         """Only the offline demo supplies generic snapshots without provider metadata."""
         now = self.clock()
@@ -127,9 +144,11 @@ class Analytics:
             case OpenRouterSnapshot(usage=u):
                 point = Spend(u.fetched_at, float(u.total_usage), float(u.balance))
                 if point.total is None or not (0 <= point.total <= 1e65 and abs(point.balance) <= 1e65):
+                    self.invalidate('openrouter')
                     return
                 scope = sha256(u.key_id.encode()).hexdigest()
                 if not self._fresh(self.router, point.at, now):
+                    self.invalidate('openrouter')
                     return
                 previous = self.router[-1].total if self.router else None
                 if scope != self._keys[0] or previous is None or point.total < previous:
@@ -140,12 +159,17 @@ class Analytics:
                 values = {w.duration: w.remaining for w in q.windows if 0 <= w.remaining <= 100}
                 quota = Allowance(q.fetched_at, values.get(18000), values.get(604800))
                 if not self._fresh(self.codex, quota.at, now):
+                    self.invalidate('codex')
                     return
                 scope = sha256(q.scope.encode()).hexdigest()
                 if scope != self._keys[1]:
                     self.codex.clear()
+                    self.invalidate('codex')
+                    for slots in self.breaks.values():
+                        slots.clear()
                 self._keys[1] = scope
                 self.banked_resets = sample.banked_resets
+                previous_resets = self.resets.copy()
                 self.resets.clear()
                 # Codex emits one menu line per window, followed by its optional reset line.
                 by_line = dict(resets)
@@ -157,6 +181,23 @@ class Analytics:
                             self.resets[window.duration] = stamp
                         line += 1
                     line += 1
+                for duration, value in ((18000, quota.session), (604800, quota.weekly)):
+                    reset = self.resets.get(duration)
+                    slots = self.breaks[duration]
+                    if self.codex:
+                        last = self.codex[-1]
+                        before = last.session if duration == 18000 else last.weekly
+                        if (value is None or before is None or value > before or
+                                reset != previous_resets.get(duration) or
+                                quota.at // STEP > last.at // STEP + 1):
+                            self.reset_since.pop(duration, None)
+                            slots.add(quota.at // STEP)
+                            slots.difference_update({s for s in slots if s < now // STEP - LIMIT})
+                    if (value is not None and q.scope.strip() and q.scope != 'codex-unidentified'
+                            and reset is not None and 0 < reset - quota.at <= duration):
+                        self.reset_since.setdefault(duration, quota.at)
+                    else:
+                        self.reset_since.pop(duration, None)
                 save = self._append(self.codex, quota)
             case Snapshot(strip=strip) if self.demo:
                 if strip.description == 'OpenRouter balance' and fullmatch(r'\$[0-9]{1,12}(?:\.[0-9]{1,8})?', strip.text):
@@ -173,8 +214,7 @@ class Analytics:
                             quota = Allowance(now, None, value)
                         case _:
                             return
-                    self.banked_resets = None
-                    self.resets.clear()
+                    self.invalidate('codex')
                     self._append(self.codex, quota)
                 save = False
             case _:
