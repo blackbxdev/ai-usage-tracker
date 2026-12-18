@@ -19,6 +19,7 @@ from .dashboard import Figures, Trend, comparison, duration, freshness, hourly, 
 RANGES: Final[tuple[Hours, ...]] = (1, 6, 24, 168, 720)
 ACCOUNT: Final[tuple[Metric, ...]] = ('spend', 'balance', 'burn')
 QUOTAS: Final[tuple[QuotaMetric, ...]] = ('session', 'weekly')
+WINDOW_SECONDS: Final = {'session': 18000, 'weekly': 604800}
 
 
 class AnalyticsWindow(Gtk.Window):
@@ -110,12 +111,32 @@ class AnalyticsWindow(Gtk.Window):
     def refresh(self, config: Config) -> None:
         self.config = config
         self.local = LocalTime(config)
-        self.now = self.history.clock()
+        self._render(self.history.clock())
+
+    def tick(self) -> None:
+        now = self.history.clock()
+        if now < self.now or now >= self._forecast_end:
+            self._render(now)
+            return
+        for at in self._readings:
+            if freshness(now - at) != freshness(self.now - at):
+                self._render(now)
+                return
+        for reset in self._resets:
+            if now >= reset or duration(reset - now) != duration(reset - self.now):
+                self._render(now)
+                return
+
+    def _render(self, now: float) -> None:
+        self.now = now
+        self._forecast_end = float('inf')
+        self._readings: list[float] = []
+        self._resets: list[float] = []
         self.hours = RANGES[self.period.get_active()]
         source = 'Demo · memory only' if self.history.demo else 'Local history'
         self.status.set_text(f'{source} · {self.local.name}  {self.history.warning}'.rstrip())
-        self._router(config['providers']['openrouter']['enabled'])
-        self._codex(config['providers']['codex']['enabled'])
+        self._router(self.config['providers']['openrouter']['enabled'])
+        self._codex(self.config['providers']['codex']['enabled'])
 
     def _stamp(self, at: float) -> str:
         return self.local.display(at)
@@ -137,6 +158,7 @@ class AnalyticsWindow(Gtk.Window):
                 widget.set_tooltip_text(None)
             return
         last = history.router[-1]
+        self._readings.append(last.at)
         stamp = self._stamp(last.at)
         updated = freshness(self.now - last.at, usage is None and not history.demo)
         self.balance.set_markup(f'<big><b>OpenRouter balance   {money(last.balance)}</b></big>     {updated}')
@@ -183,19 +205,25 @@ class AnalyticsWindow(Gtk.Window):
                 show(reset_label, False)
             return
         last = history.codex[-1]
+        self._readings.append(last.at)
         age = self.now - last.at
-        live = history.codex_valid and 0 <= age <= STEP
+        fresh = history.codex_valid and 0 <= age <= STEP
         updated = freshness(age, not history.codex_valid)
         self.codex_status.set_markup(f'<big><b>Codex</b></big>     {updated}')
         self.quota_status.set_text(f'{updated}   ·   {self._stamp(last.at)}')
         self.codex_status.set_tooltip_text(self._stamp(last.at))
-        banked = history.banked_resets if live else None
+        banked = history.banked_resets if fresh else None
         for widget in (self.banked, self.credits):
             widget.set_text(f'Banked reset credits: {banked if banked is not None else "unavailable"}')
         for i, metric in enumerate(QUOTAS):
             left = last.session if metric == 'session' else last.weekly
+            known = history.resets.get(WINDOW_SECONDS[metric])
+            expired = known is not None and known <= self.now
+            live = fresh and not expired
             summary = quota_summary(history, metric, now=self.now)
             reset = summary.reset_at
+            if reset is not None:
+                self._resets.append(reset)
             remaining = f'{left:g}%' if left is not None else '—'
             countdown = duration(reset - self.now) if reset is not None else '—'
             name = metric.title()
@@ -220,5 +248,9 @@ class AnalyticsWindow(Gtk.Window):
                 self.allowance.values[1].set_tooltip_text(exact or None)
                 self.rate.set_text('Sustainable rate in percentage points per hour until reset.'
                                    if rate is not None else 'No current reset time · pace unavailable')
+                if expired:
+                    self.rate.set_text('Reset passed · waiting for a new reading')
+                if summary.forecast:
+                    self._forecast_end = summary.forecast[-1].end
                 self.forecast.set_text(pace(summary, self._stamp))
                 self.quota_plot.display(build_plot(history, metric, self.hours, now=self.now), self._stamp)

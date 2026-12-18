@@ -156,6 +156,8 @@ class Runtime:
         self.scheduler.tick()
         if self.updates is not None:
             self.updates.tick()
+        if self.analytics_window is not None:
+            self.analytics_window.tick()
         return True
 
     def _poll_failed(self, key: str) -> None:
