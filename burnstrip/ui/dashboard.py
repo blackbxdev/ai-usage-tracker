@@ -5,7 +5,7 @@ from typing import Final
 import gi
 
 gi.require_version('Gtk', '3.0')
-from gi.repository import GLib, Gtk, Pango
+from gi.repository import Gdk, GLib, Gtk, Pango
 
 from ..analytics import STEP
 from ..analytics.models import Plot, QuotaSummary, RouterSummary
@@ -87,11 +87,34 @@ class Figures(Gtk.Box):
         self.names = names
         self.values = [label(self) for _ in names]
 
-    def display(self, *values: str) -> None:
-        for widget, name, value in zip(self.values, self.names, values, strict=True):
-            number = GLib.markup_escape_text(value)
-            widget.set_markup(f'{name}\n<span size="xx-large" weight="bold">{number}</span>')
+        self._numbers: tuple[str, ...] = ()
+        self.connect('size-allocate', self._fit)
+
+    def display(self, *values: str, first: str | None = None) -> None:
+        self._numbers = tuple(GLib.markup_escape_text(value) for value in values)
+        self._titles = (first or self.names[0], *self.names[1:])
+        for widget, name, value in zip(self.values, self._titles, values, strict=True):
             widget.get_accessible().set_name(f'{name}: {value if value != "—" else "unavailable"}')
+        self._fit(self, self.get_allocation())
+
+    def _fit(self, _, rect: Gdk.Rectangle) -> None:
+        if not self._numbers:
+            return
+        columns = len(self.values)
+        available = (rect.width - self.get_spacing() * (columns - 1)) // columns
+        layout = self.create_pango_layout('')
+        for size in ('xx-large', 'x-large', 'large', 'medium'):
+            numbers = [f'<span size="{size}" weight="bold">{v}</span>' for v in self._numbers]
+            layout.set_markup('\n'.join(numbers), -1)
+            if rect.width <= 1 or layout.get_pixel_size()[0] <= available:
+                self.set_orientation(Gtk.Orientation.HORIZONTAL)
+                break
+        else:
+            self.set_orientation(Gtk.Orientation.VERTICAL)
+        for widget, title, number in zip(self.values, self._titles, numbers, strict=True):
+            markup = f'{title}\n{number}'
+            if widget.get_label() != markup:
+                widget.set_markup(markup)
 
 
 class Trend(Gtk.Box):
@@ -128,14 +151,4 @@ class Trend(Gtk.Box):
                 return f'{number:.4g}%'
             return hourly(number) if plot.metric == 'burn' else money(number)
 
-        # Chart.set_plot clears the cursor. Restore only the same reading, not
-        # the same index (the left edge advances on each accepted poll).
-        chart = self.chart
-        selected = None
-        if chart._series and chart._selected is not None and chart._series.plot.metric == plot.metric:
-            selected = chart._series.marks[chart._selected]
-        chart.set_plot(plot, stamp, value)
-        if selected is not None and chart._series and selected in chart._series.marks:
-            chart._select(chart._series.marks.index(selected))
-        elif chart.is_focus():
-            chart._focus()
+        self.chart.set_plot(plot, stamp, value)

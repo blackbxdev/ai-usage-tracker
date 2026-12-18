@@ -91,6 +91,7 @@ class Analytics:
         self.warning = ''
         self.router: list[Spend] = []
         self.codex: list[Allowance] = []
+        self.codex_valid = False
         self.usage: OpenRouterUsage | None = None
         self.resets: dict[int, int] = {}
         self.banked_resets: int | None = None
@@ -142,6 +143,7 @@ class Analytics:
                 self.usage = None
                 self.router_after = self.router[-1].at if self.router else -1
             case 'codex':
+                self.codex_valid = False
                 self.resets.clear()
                 self.reset_since.clear()
                 self.banked_resets = None
@@ -216,6 +218,7 @@ class Analytics:
                     else:
                         self.reset_since.pop(duration, None)
                 save = self._append(self.codex, quota)
+                self.codex_valid = True
             case Snapshot(strip=strip) if self.demo:
                 if strip.description == 'OpenRouter balance' and fullmatch(r'\$[0-9]{1,12}(?:\.[0-9]{1,8})?', strip.text):
                     self.usage = None
@@ -233,6 +236,7 @@ class Analytics:
                             return
                     self.invalidate('codex')
                     self._append(self.codex, quota)
+                    self.codex_valid = True
                 save = False
             case _:
                 return

@@ -1,10 +1,14 @@
 import os
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import Mock
 
-from burnstrip.analytics import Allowance, Analytics
+from burnstrip.analytics import Analytics
 from burnstrip.demo import demo_config
-from tests.test_analytics import NOW, router
+from burnstrip.monitoring import Quota, Window
+from burnstrip.providers.codex import CodexSnapshot
+from tests.test_analytics import NOW, STRIP, codex, router
 
 
 @unittest.skipUnless(os.getenv('BURNSTRIP_TEST_XVFB'), 'requires isolated GTK')
@@ -60,12 +64,15 @@ class DashboardTests(unittest.TestCase):
             self.assertTrue(button.is_ancestor(w.pages[1]))
             button.clicked()
 
+    def _session(self, remaining: int = 50) -> None:
+        for i in range(4, -1, -1):
+            quota = Quota(NOW - i * 900, 'sample', (Window(18000, remaining + i),))
+            self.history.accept(CodexSnapshot(STRIP, quota=quota, resets=((1, NOW + 7200),), banked_resets=0))
+        self.window.refresh(self.config)
+
     def test_stale_forecast_and_missing_window(self) -> None:
         h, w = self.history, self.window
-        h.codex = [Allowance(NOW - i * 900, 50 + i, None) for i in range(4, -1, -1)]
-        h.resets[18000] = NOW + 7200
-        h.reset_since[18000] = NOW - 3600
-        h.banked_resets = 0
+        self._session()
         w.refresh(self.config)
         self.assertIn('46%', w.forecast.get_text())
         self.assertIn(w._stamp(NOW + 3600), w.forecast.get_text())
@@ -80,6 +87,99 @@ class DashboardTests(unittest.TestCase):
         self.assertFalse(w.quota_plot.chart._plot.forecast)
         self.assertIn('unavailable', w.credits.get_text())
         self.assertFalse(w.reset_labels[0].get_visible())
+
+    def test_invalidated_session_is_last_known_until_success_without_resets(self) -> None:
+        h, w = self.history, self.window
+        self._session(49)
+        self.assertIn('credits: 0', w.banked.get_text())
+        h.clock = lambda: NOW + 10
+        h.invalidate('codex')
+        w.refresh(self.config)
+        w.show_all()
+        for status in (w.codex_status, w.quota_status):
+            self.assertIn('Stale', status.get_text())
+        for widget in (w.bar_labels[0], w.allowance.values[0]):
+            self.assertIn('Last known', widget.get_text())
+            self.assertIn('49%', widget.get_text())
+        self.assertFalse(w.bars[0].get_visible())
+        self.assertTrue(w.quota_plot.chart._plot.runs)
+        self.assertFalse(w.quota_plot.chart._plot.forecast)
+        quota = Quota(NOW + 10, 'sample', (Window(18000, 0),))
+        h.accept(CodexSnapshot(STRIP, quota=quota, resets=()))
+        w.refresh(self.config)
+        self.assertTrue(w.bars[0].get_visible())
+        self.assertIn('0% left', w.bar_labels[0].get_text())
+        self.assertNotIn('Stale', w.quota_status.get_text())
+
+    def test_recent_disk_history_is_not_live(self) -> None:
+        path = Path(self.enterContext(TemporaryDirectory())) / 'history.json'
+        Analytics(path, clock=lambda: NOW).accept(codex())
+        w = self.window
+        w.history = Analytics(path, clock=lambda: NOW)
+        w.refresh(self.config)
+        self.assertIn('Last known', w.bar_labels[0].get_text())
+        self.assertIn('0%', w.allowance.values[0].get_text())
+        self.assertFalse(w.bars[1].get_visible())
+
+    def test_equal_forecast_anchor_keeps_its_segment(self) -> None:
+        from gi.repository import Gdk
+
+        self._session()
+        w = self.window
+        w.tabs.set_current_page(2)
+        chart = w.quota_plot.chart
+        event = Gdk.Event.new(Gdk.EventType.KEY_PRESS)
+        for key in (Gdk.KEY_End, Gdk.KEY_Left):
+            event.keyval = key
+            chart.emit('key-press-event', event)
+        anchor = chart.get_tooltip_text()
+        self.assertIn('Forecast · 50%', anchor)
+        w.refresh(self.config)
+        self.assertEqual(chart.get_tooltip_text(), anchor)
+        chart.emit('key-press-event', event)
+        w.refresh(self.config)
+        self.assertEqual(chart.get_tooltip_text(), anchor.removeprefix('Forecast · '))
+
+    def test_stationary_pointer_tracks_moving_hour(self) -> None:
+        from gi.repository import Gdk, Gtk
+
+        w, h = self.window, self.history
+        for i in range(5):
+            h.accept(router(NOW - (4 - i) * 900, i))
+        w.period.set_active(0)
+        w.tabs.set_current_page(1)
+        w.check_resize()
+        while Gtk.events_pending():
+            Gtk.main_iteration_do(False)
+        chart = w.router_plot.chart
+        area = chart._area
+        motion = Gdk.Event.new(Gdk.EventType.MOTION_NOTIFY)
+        motion.x, motion.y = area.translate_coordinates(chart, int(area.get_allocated_width() * .375), 60)
+        chart.emit('motion-notify-event', motion)
+        before = chart.get_tooltip_text()
+        self.assertIn(w._stamp(NOW - 2700), before)
+        w.refresh(self.config)
+        self.assertEqual(chart.get_tooltip_text(), before)
+        h.clock = lambda: NOW + 900
+        h.accept(router(NOW + 900, 5))
+        w.refresh(self.config)
+        after = chart.get_tooltip_text()
+        chart.emit('motion-notify-event', motion)
+        self.assertNotEqual(before, chart.get_tooltip_text())
+        self.assertEqual(after, chart.get_tooltip_text())
+
+    def test_narrow_rates_stay_on_one_line(self) -> None:
+        from gi.repository import Gdk
+
+        figures = self.window.account
+        figures.display('$5.00', '$10.00/h', '$16.00/h')
+        figures.show()
+        rect = Gdk.Rectangle()
+        rect.width, rect.height = 346, 64
+        figures.size_allocate(rect)
+        figures.size_allocate(rect)
+        for widget in figures.values[1:]:
+            self.assertEqual(widget.get_layout().get_line_count(), 2)
 
     def test_disable_survives_show_all(self) -> None:
         w = self.window

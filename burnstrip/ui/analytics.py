@@ -184,11 +184,12 @@ class AnalyticsWindow(Gtk.Window):
             return
         last = history.codex[-1]
         age = self.now - last.at
-        updated = freshness(age).replace('Updated', 'Last reading')
+        live = history.codex_valid and 0 <= age <= STEP
+        updated = freshness(age, not history.codex_valid)
         self.codex_status.set_markup(f'<big><b>Codex</b></big>     {updated}')
         self.quota_status.set_text(f'{updated}   ·   {self._stamp(last.at)}')
         self.codex_status.set_tooltip_text(self._stamp(last.at))
-        banked = history.banked_resets if 0 <= age <= STEP else None
+        banked = history.banked_resets if live else None
         for widget in (self.banked, self.credits):
             widget.set_text(f'Banked reset credits: {banked if banked is not None else "unavailable"}')
         for i, metric in enumerate(QUOTAS):
@@ -203,16 +204,19 @@ class AnalyticsWindow(Gtk.Window):
             show(self.reset_labels[i], bool(exact))
             bar = self.bars[i]
             text = f'{name} · {remaining} left' if left is not None else f'{name} · unavailable'
+            if not live and left is not None:
+                text = f'{name} · Last known: {remaining}'
             if reset is not None:
                 text += f'   ·   Resets in {countdown}'
             bar.set_fraction((left or 0) / 100)
-            show(bar, left is not None)
+            show(bar, live and left is not None)
             self.bar_labels[i].set_text(text)
             self.bar_labels[i].set_tooltip_text(exact or None)
             bar.get_accessible().set_name(text)
             if self.quota_switch[i].get_active():
                 rate = summary.sustainable
-                self.allowance.display(remaining, countdown, f'{rate:.3g} pts' if rate is not None else '—')
+                self.allowance.display(remaining, countdown, f'{rate:.3g} pts' if rate is not None else '—',
+                                       first='Remaining' if live else 'Last known')
                 self.allowance.values[1].set_tooltip_text(exact or None)
                 self.rate.set_text('Sustainable rate in percentage points per hour until reset.'
                                    if rate is not None else 'No current reset time · pace unavailable')
