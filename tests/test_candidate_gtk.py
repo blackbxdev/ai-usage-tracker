@@ -18,7 +18,7 @@ from tests.test_architecture_runtime import Isolated
 from tests.test_update_transaction import Service
 from tests.test_update_verification import archive
 
-OLD, NEW = 'v1.3.3', 'v1.3.4'
+OLD, NEW = 'v1.3.4', 'v1.3.5'
 
 
 class FakeService(Service):
@@ -52,6 +52,54 @@ class CandidateGTK(Isolated):
         self.assertFalse(app.analytics.path.exists())
         self.assertFalse(app.analytics_window.links[0].get_sensitive())
         self.assertIn('Burn rate:', app.details.get_text())
+
+    def test_banked_resets_follow_current_codex_poll(self) -> None:
+        from burnstrip.desktop import Desktop
+        from gi.repository import Gtk
+
+        self.router['enabled'] = False
+        self.data['updates']['automatic'] = False
+        app = Desktop(backend=Mock(), deliver=self.sent.append)
+        self.addCleanup(app.window.destroy)
+        limits = {'primary': {'windowDurationMins': 10080, 'usedPercent': 26, 'resetsAt': 1900000000},
+                  'credits': {'balance': '99'}}
+        read = self.enterContext(patch('burnstrip.providers.codex.read_limits'))
+        read.side_effect = [{'rateLimits': limits, 'rateLimitResetCredits': {'availableCount': 2}},
+                            OSError(), {'rateLimits': limits, 'rateLimitResetCredits': {'availableCount': 0}},
+                            {'rateLimits': limits}]
+        app.apply(self.data)
+        app.open_analytics()
+        window = app.analytics_window
+        assert window is not None
+
+        def menu_labels() -> list[str]:
+            menu = app.tray.menu
+            assert menu is not None
+            return [item.get_label() or '' for item in menu.get_children()]
+
+        def check(value: str) -> None:
+            for page in (window.pages[0], window.pages[2]):
+                labels = [w.get_text() for w in page.get_children() if isinstance(w, Gtk.Label)]
+                self.assertEqual([s for s in labels if s.startswith('Banked')],
+                                 [f'Banked reset credits: {value}'])
+            self.assertEqual([s for s in menu_labels() if s.startswith('Banked')],
+                             [] if value == 'unavailable' else [f'Banked reset credits: {value}'])
+
+        self.wait(lambda: bool(app.analytics.codex))
+        check('2')
+        self.assertEqual(len(json.loads(app.analytics.path.read_text())['codex'][0]), 3)
+        app.scheduler.tick(force=True)
+        self.wait(lambda: any('Stale' in label for label in menu_labels()))
+        check('unavailable')
+        for expected in ('0', 'unavailable'):
+            last = app.analytics.codex[-1]
+            app.scheduler.tick(force=True)
+            self.wait(lambda: app.analytics.codex[-1] != last)
+            check(expected)
+        self.codex['enabled'] = False
+        app.apply(self.data)
+        for page in (window.pages[0], window.pages[2]):
+            self.assertIn('Codex is disabled.', [w.get_text() for w in page.get_children() if isinstance(w, Gtk.Label)])
 
     def test_panel_analytics_refresh_and_cleanup(self) -> None:
         from burnstrip.desktop import Desktop

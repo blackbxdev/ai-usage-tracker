@@ -146,6 +146,8 @@ class AnalyticsWindow(Gtk.Window):
         _line(page, 'Last provider reading · ' + self._stamp(last.at))
         _bar(page, 'Session (5h)', last.session)
         _bar(page, 'Weekly (7d)', last.weekly)
+        banked = self.history.banked_resets
+        _line(page, f'Banked reset credits: {banked if banked is not None else "unavailable"}')
         if page is self.pages[0]:
             return
         for duration, name in ((18000, 'Session'), (604800, 'Weekly')):
