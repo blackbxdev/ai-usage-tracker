@@ -1,11 +1,29 @@
 """Immutable chart data, in epoch seconds and unformatted provider units."""
 
 from dataclasses import dataclass
-from typing import Literal
+from math import isclose
+from typing import Literal, NamedTuple
 
 Hours = Literal[1, 6, 24, 168, 720]
 Metric = Literal['spend', 'balance', 'burn', 'session', 'weekly']
 QuotaMetric = Literal['session', 'weekly']
+
+
+class Spend(NamedTuple):
+    at: float
+    total: float | None
+    balance: float
+
+    def adjusted_from(self, previous: 'Spend') -> bool:
+        return (self.total is not None and previous.total is not None and
+                not isclose(self.balance + self.total, previous.balance + previous.total,
+                            rel_tol=0, abs_tol=1e-8))
+
+
+class AfterAdjustment(Spend):
+    """Same history triple, but the interval ending here is not comparable."""
+
+    __slots__ = ()
 
 
 @dataclass(frozen=True, slots=True)

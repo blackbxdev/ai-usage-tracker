@@ -1,9 +1,9 @@
 from itertools import pairwise
-from math import fsum, isclose
+from math import fsum
 from typing import Final, assert_never
 
-from . import DAY, STEP, Analytics, Spend
-from .models import Hours, Mark, Metric, Plot, QuotaMetric, QuotaSummary, RouterSummary
+from . import DAY, STEP, Analytics, current_credit_period
+from .models import AfterAdjustment, Hours, Mark, Metric, Plot, QuotaMetric, QuotaSummary, RouterSummary, Spend
 
 _DURATION: Final = {'session': 18000, 'weekly': 604800}
 
@@ -15,7 +15,7 @@ def _adjacent(a: float, b: float) -> bool:
 def _spend(a: Spend, b: Spend) -> float | None:
     if not _adjacent(a.at, b.at) or a.total is None or b.total is None or b.total < a.total:
         return None
-    if not isclose(a.balance + a.total, b.balance + b.total, rel_tol=0, abs_tol=1e-8):
+    if isinstance(b, AfterAdjustment) or b.adjusted_from(a):
         return None
     return b.total - a.total
 
@@ -116,7 +116,8 @@ def build_plot(history: Analytics, metric: Metric, hours: Hours, *, now: float) 
 
 def _projection(history: Analytics, now: float) -> tuple[float, float] | None:
     usage = history.usage
-    rows = [p for p in history.router if p.at >= now - DAY and p.at > history.router_after]
+    rows = [p for p in current_credit_period(history.router)
+            if p.at >= now - DAY and p.at > history.router_after]
     if len(rows) < 24 or usage is None or usage.fetched_at != rows[-1].at:
         return None
     span = rows[-1].at - rows[0].at
