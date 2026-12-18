@@ -1,190 +1,256 @@
 """Native read-only view of accepted samples. No provider or browser transport."""
 
 from collections.abc import Callable
-from decimal import Decimal
+from typing import Final
 
 import gi
 
 gi.require_version('Gtk', '3.0')
 from gi.repository import Gtk
 
-from ..analytics import Analytics, buckets, projected_day
+from ..analytics import STEP, Analytics
+from ..analytics.metrics import build_plot, quota_summary, router_summary
+from ..analytics.models import Hours, Metric, QuotaMetric
 from ..config import Config
 from ..providers.openrouter import ACTIVITY, DASHBOARD
 from ..readings import LocalTime
+from .dashboard import Figures, Trend, comparison, duration, freshness, hourly, label, money, outlook, pace, show
 
-
-def _line(box: Gtk.Box, text: str, heading: bool = False) -> None:
-    label = Gtk.Label(label=text, xalign=0, wrap=True)
-    if heading:
-        label.get_style_context().add_class('title')
-    box.pack_start(label, False, False, 0)
-
-
-def _bar(box: Gtk.Box, name: str, percent: float | None) -> None:
-    if percent is None:
-        _line(box, name + ' · unavailable')
-        return
-    text = f'{name} · {percent:g}% remaining'
-    bar = Gtk.ProgressBar(fraction=percent / 100, show_text=True, text=text)
-    bar.get_accessible().set_name(text)
-    box.add(bar)
-
-
-def _money(value: Decimal | float | None) -> str:
-    return 'unavailable' if value is None else f'${value:,.2f}'
+RANGES: Final[tuple[Hours, ...]] = (1, 6, 24, 168, 720)
+ACCOUNT: Final[tuple[Metric, ...]] = ('spend', 'balance', 'burn')
+QUOTAS: Final[tuple[QuotaMetric, ...]] = ('session', 'weekly')
+WINDOW_SECONDS: Final = {'session': 18000, 'weekly': 604800}
 
 
 class AnalyticsWindow(Gtk.Window):
     def __init__(self, history: Analytics, config: Config, open_url: Callable[[str], None]):
         super().__init__(title='Burnstrip Analytics')
-        self.set_default_size(640, 560)
+        self.set_default_size(900, 700)
         self.history = history
-        root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, border_width=12)
+        root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, border_width=16)
         self.add(root)
         header = Gtk.Box(spacing=12)
-        self.status = Gtk.Label(xalign=0, wrap=True)
-        header.pack_start(self.status, True, True, 0)
+        label(header).set_markup('<big><b>Analytics</b></big>')
+        self.status = label(header)
+        self.status.set_hexpand(True)
         self.period = Gtk.ComboBoxText()
         self.period.get_accessible().set_name('Chart range')
-        for name in ('24h', '7d', '30d'):
+        for name in ('Last hour', 'Last 6 hours', 'Last 24 hours', 'Last 7 days', 'Last 30 days'):
             self.period.append_text(name)
-        self.period.set_active(0)
+        self.period.set_active(RANGES.index(24))
         header.add(self.period)
         root.add(header)
         self.tabs = Gtk.Notebook()
         root.pack_start(self.tabs, True, True, 0)
         self.pages: list[Gtk.Box] = []
         for name in ('Overview', 'OpenRouter', 'Codex'):
-            scroll = Gtk.ScrolledWindow()
-            page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, border_width=16)
+            scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
+            page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, border_width=20)
             scroll.add(page)
             self.tabs.append_page(scroll, Gtk.Label(label=name))
             self.pages.append(page)
+        overview, router, codex = self.pages
+        self.balance = label(overview)
+        self.account = Figures(overview, ('Observed spend', 'Avg. burn', 'Peak burn'))
+        self.runway = label(overview)
+        self.overview_plot = Trend(overview)
+        overview.add(Gtk.Separator())
+        self.codex_status = label(overview)
+        self.banked = label(overview)
+        self.bars = [Gtk.ProgressBar() for _ in QUOTAS]
+        self.bar_labels: list[Gtk.Label] = []
+        for bar in self.bars:
+            self.bar_labels.append(label(overview))
+            overview.add(bar)
+
+        self.router_switch = self._switch(router, ACCOUNT)
+        self.router_status = label(router)
+        self.spending = Figures(router, ('Balance', 'Observed spend', 'Avg. burn'))
+        self.prior = label(router)
+        self.router_plot = Trend(router)
+        self.key = label(router)
+        self.key_bar = Gtk.ProgressBar()
+        router.add(self.key_bar)
+        self.router_time = label(router)
         self.links: list[Gtk.Button] = []
         actions = Gtk.Box(spacing=12)
-        for action in (DASHBOARD, ACTIVITY):
-            button = Gtk.Button(label=action.label)
-            if not history.demo:
-                button.connect('clicked', lambda _, url=action.url: open_url(url))
+        for action, title in ((DASHBOARD, 'Dashboard'), (ACTIVITY, 'Daily Activity')):
+            button = Gtk.Button(label=title)
+            button.get_accessible().set_name(action.label)
+            button.connect('clicked', lambda b, url=action.url: open_url(url) if b.get_sensitive() else None)
             self.links.append(button)
             actions.add(button)
-        root.add(actions)
+        router.add(actions)
+
+        self.quota_switch = self._switch(codex, QUOTAS)
+        self.quota_status = label(codex)
+        self.allowance = Figures(codex, ('Remaining', 'Resets in', 'Sustainable / h'))
+        self.rate = label(codex)
+        self.quota_plot = Trend(codex)
+        self.forecast = label(codex)
+        self.credits = label(codex)
+        self.reset_labels = [label(codex) for _ in QUOTAS]
+        root.show_all()
         self.period.connect('changed', lambda _: self.refresh(self.config))
         self.refresh(config)
 
+    def _switch(self, page: Gtk.Box, metrics: tuple[Metric, ...]) -> list[Gtk.RadioButton]:
+        group = Gtk.Box(halign=Gtk.Align.START)
+        group.get_style_context().add_class('linked')
+        page.add(group)
+        buttons: list[Gtk.RadioButton] = []
+        for metric in metrics:
+            button = Gtk.RadioButton.new_with_label_from_widget(buttons[0] if buttons else None, metric.title())
+            button.set_mode(False)
+            group.add(button)
+            buttons.append(button)
+        for button in buttons:
+            button.connect('toggled', lambda b: self.refresh(self.config) if b.get_active() else None)
+        return buttons
+
     def refresh(self, config: Config) -> None:
-        """Redraw on the GTK thread after acceptance or a settings change."""
         self.config = config
         self.local = LocalTime(config)
-        self.now = self.history.clock()
-        self.hours = (24, 168, 720)[self.period.get_active()]
+        self._render(self.history.clock())
+
+    def tick(self) -> None:
+        now = self.history.clock()
+        if now < self.now or now >= self._forecast_end:
+            self._render(now)
+            return
+        for at in self._readings:
+            if freshness(now - at) != freshness(self.now - at):
+                self._render(now)
+                return
+        for reset in self._resets:
+            if now >= reset or duration(reset - now) != duration(reset - self.now):
+                self._render(now)
+                return
+
+    def _render(self, now: float) -> None:
+        self.now = now
+        self._forecast_end = float('inf')
+        self._readings: list[float] = []
+        self._resets: list[float] = []
+        self.hours = RANGES[self.period.get_active()]
         source = 'Demo · memory only' if self.history.demo else 'Local history'
-        self.status.set_text(f'{source} · {self.local.name}  {self.history.warning}')
-        for button in self.links:
-            button.set_sensitive(not self.history.demo and config['providers']['openrouter']['enabled'])
-        overview, router, codex = self.pages
-        for page in self.pages:
-            for child in page.get_children():
-                child.destroy()
-        self._router(overview)
-        overview.add(Gtk.Separator())
-        self._codex(overview)
-        self._router(router)
-        self._codex(codex)
-        self.tabs.show_all()
+        self.status.set_text(f'{source} · {self.local.name}  {self.history.warning}'.rstrip())
+        self._router(self.config['providers']['openrouter']['enabled'])
+        self._codex(self.config['providers']['codex']['enabled'])
 
     def _stamp(self, at: float) -> str:
-        return self.local.at(at).strftime('%b %d ') + self.local.display(at)
+        return self.local.display(at)
 
-    def _router(self, page: Gtk.Box) -> None:
-        rows = self.history.router
-        if not self.config['providers']['openrouter']['enabled']:
-            _line(page, 'OpenRouter is disabled.')
+    def _router(self, enabled: bool) -> None:
+        history = self.history
+        for button in self.links:
+            button.set_sensitive(enabled and not history.demo)
+        ready = enabled and bool(history.router)
+        for widget in (self.account, self.runway, self.overview_plot, self.spending, self.prior,
+                       self.router_plot, self.key, self.router_time, *self.router_switch):
+            show(widget, ready)
+        usage = history.usage
+        show(self.key_bar, False)
+        if not ready:
+            message = 'OpenRouter · waiting for the first balance reading.' if enabled else 'OpenRouter is disabled.'
+            for widget in (self.balance, self.router_status):
+                widget.set_text(message)
+                widget.set_tooltip_text(None)
             return
-        if not rows:
-            _line(page, 'OpenRouter · waiting for the first balance reading.')
+        last = history.router[-1]
+        self._readings.append(last.at)
+        stamp = self._stamp(last.at)
+        updated = freshness(self.now - last.at, usage is None and not history.demo)
+        self.balance.set_markup(f'<big><b>OpenRouter balance   {money(last.balance)}</b></big>     {updated}')
+        self.balance.set_tooltip_text(stamp)
+        self.router_status.set_text(updated)
+        self.router_status.set_tooltip_text(stamp)
+        self.router_time.set_text('Last provider reading · ' + stamp)
+        summary = router_summary(history, self.hours, now=self.now)
+        spent, avg, peak = money(summary.spend), hourly(summary.average), hourly(summary.peak)
+        self.account.display(spent, avg, peak)
+        self.spending.display(money(last.balance), spent, avg)
+        self.runway.set_text(outlook(summary))
+        self.prior.set_text(f'Peak {peak}   ·   {comparison(summary)}')
+        spend = build_plot(history, 'spend', self.hours, now=self.now)
+        self.overview_plot.display(spend, self._stamp)
+        metric: Metric = next(m for m, b in zip(ACCOUNT, self.router_switch) if b.get_active())
+        plot = spend if metric == 'spend' else build_plot(history, metric, self.hours, now=self.now)
+        self.router_plot.display(plot, self._stamp)
+        if usage is None or not 0 <= self.now - usage.fetched_at <= STEP:
+            self.key.set_text('Current key totals unavailable.')
             return
-        last = rows[-1]
-        _line(page, f'OpenRouter balance   {_money(last.balance)}', True)
-        _line(page, 'Last provider reading · ' + self._stamp(last.at))
-        recent = [p for p in rows if 0 <= self.now - p.at < self.hours * 3600]
-        if last.total is None:
-            _line(page, 'Local spend · unavailable in sample data')
-        elif len(recent) >= 2 and recent[0].total is not None:
-            spent = last.total - recent[0].total
-            _line(page, f'Local spend (partial) · {_money(spent)} since {self._stamp(recent[0].at)}')
-        else:
-            _line(page, 'Local spend · need two readings in this range.')
-        daily = projected_day(rows, self.now)
-        if daily is not None and self.history.usage is not None:
-            _line(page, f'Projected next 24h · {_money(daily)} at the recent average rate')
-        if page is self.pages[0]:
-            return
-        self._chart(page, [(p.at, p.balance) for p in rows], 'Balance')
-        page.add(Gtk.Separator())
-        _line(page, 'Provider key usage', True)
-        usage = self.history.usage
-        if usage is None:
-            _line(page, 'Unavailable in sample data.' if self.history.demo else 'Waiting for a new key reading.')
-            return
-        _line(page, f'Day {_money(usage.key_daily)}   ·   Week {_money(usage.key_weekly)}   ·   Month {_money(usage.key_monthly)}')
-        _line(page, f'Total {_money(usage.key_usage)}   ·   Limit {_money(usage.key_limit)}   ·   Remaining {_money(usage.key_remaining)}')
-        if usage.key_limit and usage.key_remaining is not None and 0 <= usage.key_remaining <= usage.key_limit:
-            _bar(page, 'Key allowance', float(100 * usage.key_remaining / usage.key_limit))
+        limit, left = usage.key_limit, usage.key_remaining
+        self.key.set_markup(f'<b>Current key</b>   Day {money(usage.key_daily)}   ·   Week {money(usage.key_weekly)}'
+                            f'   ·   Month {money(usage.key_monthly)}\nTotal {money(usage.key_usage)}'
+                            f'   ·   Limit {money(limit)}   ·   Remaining {money(left)}')
+        if limit and left is not None and 0 <= left <= limit:
+            self.key_bar.set_fraction(float(left / limit))
+            self.key_bar.get_accessible().set_name(f'Key allowance · {100 * left / limit:.1f}% remaining')
+            show(self.key_bar, True)
 
-    def _codex(self, page: Gtk.Box) -> None:
-        rows = self.history.codex
-        if not self.config['providers']['codex']['enabled']:
-            _line(page, 'Codex is disabled.')
+    def _codex(self, enabled: bool) -> None:
+        history = self.history
+        ready = enabled and bool(history.codex)
+        for widget in (self.banked, self.credits, self.allowance, self.rate, self.quota_plot,
+                       self.forecast, *self.quota_switch, *self.bars, *self.bar_labels):
+            show(widget, ready)
+        if not ready:
+            message = 'Codex · waiting for the first allowance reading.' if enabled else 'Codex is disabled.'
+            for widget in (self.codex_status, self.quota_status):
+                widget.set_text(message)
+                widget.set_tooltip_text(None)
+            for reset_label in self.reset_labels:
+                reset_label.set_text('')
+                show(reset_label, False)
             return
-        if not rows:
-            _line(page, 'Codex · waiting for the first allowance reading.')
-            return
-        last = rows[-1]
-        _line(page, 'Codex allowance', True)
-        _line(page, 'Last provider reading · ' + self._stamp(last.at))
-        _bar(page, 'Session (5h)', last.session)
-        _bar(page, 'Weekly (7d)', last.weekly)
-        banked = self.history.banked_resets
-        _line(page, f'Banked reset credits: {banked if banked is not None else "unavailable"}')
-        if page is self.pages[0]:
-            return
-        for duration, name in ((18000, 'Session'), (604800, 'Weekly')):
-            reset = self.history.resets.get(duration)
+        last = history.codex[-1]
+        self._readings.append(last.at)
+        age = self.now - last.at
+        fresh = history.codex_valid and 0 <= age <= STEP
+        updated = freshness(age, not history.codex_valid)
+        self.codex_status.set_markup(f'<big><b>Codex</b></big>     {updated}')
+        self.quota_status.set_text(f'{updated}   ·   {self._stamp(last.at)}')
+        self.codex_status.set_tooltip_text(self._stamp(last.at))
+        banked = history.banked_resets if fresh else None
+        for widget in (self.banked, self.credits):
+            widget.set_text(f'Banked reset credits: {banked if banked is not None else "unavailable"}')
+        for i, metric in enumerate(QUOTAS):
+            left = last.session if metric == 'session' else last.weekly
+            known = history.resets.get(WINDOW_SECONDS[metric])
+            expired = known is not None and known <= self.now
+            live = fresh and not expired
+            summary = quota_summary(history, metric, now=self.now)
+            reset = summary.reset_at
             if reset is not None:
-                _line(page, f'{name} resets · {self._stamp(reset)}')
-        self._chart(page, [(p.at, p.session) for p in rows], 'Session remaining')
-        self._chart(page, [(p.at, p.weekly) for p in rows], 'Weekly remaining')
-
-    def _chart(self, page: Gtk.Box, points: list[tuple[float, float | None]], name: str) -> None:
-        values = buckets(points, self.now, self.hours)
-        known = [v for v in values if v is not None]
-        if not known:
-            _line(page, f'{name} · no readings in this range')
-            return
-        money = name == 'Balance'
-        low, high = (min(0, min(known)), max(0, max(known))) if money else (0, 100)
-        width = self.hours // len(values)
-        coverage = 'Partial' if len(known) < len(values) else 'Local'
-        _line(page, f'{name} · {coverage} · last reading per {width}h · gaps marked —', True)
-        plot = Gtk.Box(homogeneous=True, spacing=5)
-        for i, value in enumerate(values):
-            start = self.now - (len(values) - i) * width * 3600
-            if value is None:
-                widget = Gtk.Label(label='—')
-                text = 'no reading'
-            else:
-                widget = Gtk.ProgressBar(orientation=Gtk.Orientation.VERTICAL, inverted=True,
-                                         fraction=(value - low) / (high - low or 1))
-                text = _money(value) if money else f'{value:g}%'
-            tip = f'{self._stamp(start)} · {text}'
-            widget.set_tooltip_text(tip)
-            widget.get_accessible().set_name(tip)
-            plot.add(widget)
-        page.add(plot)
-        scale = f'{_money(low)} to {_money(high)}' if money else '0 to 100%'
-        change = known[-1] - known[0]
-        trend = f'{change:+.2f} USD' if money else f'{change:+g} percentage points'
-        _line(page, f'{self.period.get_active_text()} ago → now   ·   Scale {scale}' +
-              (f'   ·   Observed change {trend}' if len(known) > 1 else ''))
+                self._resets.append(reset)
+            remaining = f'{left:g}%' if left is not None else '—'
+            countdown = duration(reset - self.now) if reset is not None else '—'
+            name = metric.title()
+            exact = f'{name} resets · {self._stamp(reset)}' if reset is not None else ''
+            self.reset_labels[i].set_text(exact)
+            show(self.reset_labels[i], bool(exact))
+            bar = self.bars[i]
+            text = f'{name} · {remaining} left' if left is not None else f'{name} · unavailable'
+            if not live and left is not None:
+                text = f'{name} · Last known: {remaining}'
+            if reset is not None:
+                text += f'   ·   Resets in {countdown}'
+            bar.set_fraction((left or 0) / 100)
+            show(bar, live and left is not None)
+            self.bar_labels[i].set_text(text)
+            self.bar_labels[i].set_tooltip_text(exact or None)
+            bar.get_accessible().set_name(text)
+            if self.quota_switch[i].get_active():
+                rate = summary.sustainable
+                self.allowance.display(remaining, countdown, f'{rate:.3g} pts' if rate is not None else '—',
+                                       first='Remaining' if live else 'Last known')
+                self.allowance.values[1].set_tooltip_text(exact or None)
+                self.rate.set_text('Sustainable rate in percentage points per hour until reset.'
+                                   if rate is not None else 'No current reset time · pace unavailable')
+                if expired:
+                    self.rate.set_text('Reset passed · waiting for a new reading')
+                if summary.forecast:
+                    self._forecast_end = summary.forecast[-1].end
+                self.forecast.set_text(pace(summary, self._stamp))
+                self.quota_plot.display(build_plot(history, metric, self.hours, now=self.now), self._stamp)

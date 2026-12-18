@@ -46,8 +46,10 @@ class _Slot:
 
 class Scheduler:
     def __init__(self, registry: Registry, dispatch: Dispatch, *, clock: Callable[[], float] = monotonic,
-                 accept: Callable[[Snapshot], Snapshot] | None = None) -> None:
+                 accept: Callable[[Snapshot], Snapshot] | None = None,
+                 on_failure: Callable[[str], None] | None = None) -> None:
         self._accept = accept
+        self._on_failure = on_failure
         self._registry = registry
         self._dispatch = dispatch
         self._clock = clock
@@ -81,6 +83,11 @@ class Scheduler:
         return {key: slot.view(self._threshold) for key, slot in self._slots.items()
                 if show_disconnected or (slot.latest is not None and slot.failures < self._threshold)}
 
+    def reformat(self, key: str, render: Callable[[Snapshot], Snapshot]) -> None:
+        slot = self._slots.get(key)
+        if slot is not None and slot.latest is not None:
+            slot.latest = render(slot.latest)
+
     def tick(self, *, force: bool = False) -> None:
         now = self._clock()
         for slot in self._slots.values():
@@ -109,6 +116,8 @@ class Scheduler:
             slot.pending = None
             if result is None:
                 slot.failures += 1
+                if self._on_failure is not None:
+                    self._on_failure(key)
             else:
                 slot.latest = self._accept(result) if self._accept else result
                 slot.failures = 0

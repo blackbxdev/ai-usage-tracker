@@ -166,7 +166,7 @@ class UpdatesPage(Gtk.Box):
             self.controller.check_now()
 
     def _timestamp(self, stamp: float) -> str:
-        return self.clock.at(stamp).strftime('%Y-%m-%d ' + self.clock.fmt)
+        return self.clock.display(stamp)
 
     def refresh(self) -> None:
         state = self.controller.snapshot()

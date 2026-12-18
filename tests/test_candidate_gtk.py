@@ -18,7 +18,7 @@ from tests.test_architecture_runtime import Isolated
 from tests.test_update_transaction import Service
 from tests.test_update_verification import archive
 
-OLD, NEW = 'v1.3.4', 'v1.3.5'
+OLD, NEW, LATER = 'v1.4.0', 'v1.4.1', 'v1.5.0'
 
 
 class FakeService(Service):
@@ -174,7 +174,7 @@ class CandidateGTK(Isolated):
         self.page.install.clicked()
         self.page.confirmation.response(Gtk.ResponseType.CANCEL)
         self.source.assert_not_called()
-        self.assertFalse(self.app.installer.start('v1.4.0'))
+        self.assertFalse(self.app.installer.start(LATER))
         self.confirm()
         self.assertEqual(self.current.readlink().name, NEW)
         self.assertEqual(self.service.starts, [NEW])
@@ -187,9 +187,9 @@ class CandidateGTK(Isolated):
         self.prepare()
         self.page.install.clicked()
         self.assertIsNotNone(self.page.confirmation)
-        self.fetch.return_value = Release('v1.4.0', 'Different release', '')
+        self.fetch.return_value = Release(LATER, 'Different release', '')
         self.app.updates.check_now()
-        self.wait(lambda: self.app.updates.snapshot()['latest'] == 'v1.4.0')
+        self.wait(lambda: self.app.updates.snapshot()['latest'] == LATER)
         self.assertIsNone(self.page.confirmation)
         self.assertFalse(self.app.installer.start(NEW))
         self.source.assert_not_called()
