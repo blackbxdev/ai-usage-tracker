@@ -114,7 +114,7 @@ class Chart(Gtk.EventBox):
         if self._series is None:
             return
         x, y = self.translate_coordinates(self._area, int(event.x), int(event.y))
-        index = self._series.hit(x) if 0 <= y < self._base.height else None
+        index = self._series.hit(x, y) if 0 <= y < self._base.height else None
         if index != self._selected:
             self._select(index)
 

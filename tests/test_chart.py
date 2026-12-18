@@ -154,3 +154,39 @@ class ChartTests(unittest.TestCase):
 
     def test_full_spend_hover_matches_keyboard(self):
         self._dense_spend(900)
+
+    def _shared_column(self, width: int) -> None:
+        from burnstrip.ui.chart import Gdk, Gtk
+        chart = self.chart
+        self.window.set_default_size(width, 230)
+        key = Gdk.Event.new(Gdk.EventType.KEY_PRESS)
+        motion = Gdk.Event.new(Gdk.EventType.MOTION_NOTIFY)
+        chart.set_plot(Plot('spend', ((Mark(0, 900, 8),),), end=2592000), str, '${:.2f}'.format)
+        self.window.show_all()
+        while Gtk.events_pending():
+            Gtk.main_iteration()
+        series = chart._series
+        assert series is not None
+        start = next(t for t in range(907200, 1000000, 900)
+                     if round(series.x(t)) == round(series.x(t + 2700)))
+        x = round(series.x(start))
+        for first, last in ((8, 0), (0, 8), (8, 3), (3, 8)):
+            runs = ((Mark(start, start + 900, first),), (Mark(start + 2700, start + 3600, last),))
+            chart.set_plot(Plot('spend', runs, end=2592000), str, '${:.2f}'.format)
+            labels = [f'${m.value:.2f} · {m.start} – {m.end}' for (m,) in runs]
+            for keyval, text in zip((Gdk.KEY_Home, Gdk.KEY_End), labels):
+                key.keyval = keyval
+                chart.emit('key-press-event', key)
+                self.assertEqual(chart._readout.get_text(), text)
+            for y, index in ((30, int(last > first)), (series.bottom, 1)):
+                with self.subTest(width=width, heights=(first, last), y=y):
+                    self.assertEqual(chart._base.getpixel((x, y))[3], 255)
+                    motion.x, motion.y = chart._area.translate_coordinates(chart, x, y)
+                    chart.emit('motion-notify-event', motion)
+                    self.assertEqual(chart.get_tooltip_text(), labels[index])
+
+    def test_narrow_shared_column(self):
+        self._shared_column(320)
+
+    def test_full_shared_column(self):
+        self._shared_column(900)
