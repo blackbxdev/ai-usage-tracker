@@ -2,6 +2,7 @@
 
 import os
 import unittest
+from itertools import groupby
 from typing import TYPE_CHECKING, NamedTuple
 
 if TYPE_CHECKING or os.getenv('BURNSTRIP_TEST_XVFB'):
@@ -109,3 +110,47 @@ class ChartTests(unittest.TestCase):
             return max(pixels[4*x+3::image.get_rowstride()])
         self.assertGreater(opaque(90), 200)
         self.assertLess(opaque(image.get_width()//2), 100)
+
+    def _check_spend_columns(self) -> None:
+        from burnstrip.ui.chart import Gdk
+        chart = self.chart
+        series = chart._series
+        assert series is not None
+        baseline = chart._base.getchannel('A').crop(
+            (0, series.bottom, series.width, series.bottom + 1)).tobytes()
+        bars = [list(xs) for painted, xs in groupby(range(series.width),
+                key=lambda x: baseline[x] == 255) if painted]
+        self.assertEqual(len(bars), series.count)
+        key = Gdk.Event.new(Gdk.EventType.KEY_PRESS)
+        expected = {}
+        for i, columns in enumerate(bars):
+            key.keyval = Gdk.KEY_Right if i else Gdk.KEY_Home
+            chart.emit('key-press-event', key)
+            expected.update(dict.fromkeys(columns, chart._readout.get_text()))
+
+        motion = Gdk.Event.new(Gdk.EventType.MOTION_NOTIFY)
+
+        def hover(x: int) -> str | None:
+            motion.x, motion.y = chart._area.translate_coordinates(chart, x, series.bottom)
+            chart.emit('motion-notify-event', motion)
+            return chart.get_tooltip_text()
+
+        wrong = [x for x, text in expected.items() if hover(x) != text]
+        self.assertEqual(len(wrong), 0, f'{len(bars)} bars; first mismatches: {wrong[:5]}')
+        gap = (series.runs[0][-1].end + series.runs[1][0].start) / 2
+        self.assertIsNone(hover(round(series.x(gap))))
+
+    def _dense_spend(self, width: int) -> None:
+        run = tuple(Mark(i * 900, (i + 1) * 900, (i % 137 + 1) / 100) for i in range(2880))
+        self.show(Plot('spend', (run[:1200], run[1440:]), end=2592000), width)
+        self._check_spend_columns()
+        span = self.chart._area.get_allocated_width() - 1
+        exact = ((Mark(0, 5, 1), Mark(5, 10, 0)), (Mark(14, 19, 2),))
+        self.chart.set_plot(Plot('spend', exact, end=span), str, '${:.2f}'.format)
+        self._check_spend_columns()
+
+    def test_narrow_spend_hover_matches_keyboard(self):
+        self._dense_spend(320)
+
+    def test_full_spend_hover_matches_keyboard(self):
+        self._dense_spend(900)

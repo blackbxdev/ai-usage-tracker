@@ -64,6 +64,8 @@ class Series:
         observed = tuple(chain.from_iterable(self.runs))
         self.count = len(observed)
         self.marks = observed + plot.forecast
+        self._painted = {x: i for i, mark in enumerate(observed)
+                         for x in self._bar_pixels(mark)} if self.bars else {}
         values = [m.value for m in self.marks]
         self.low, self.high = 0., 100.
         if not self.quota:
@@ -79,8 +81,19 @@ class Series:
     def x(self, at: float) -> float:
         return (at - self.plot.start) / self.seconds
 
+    def _bar_pixels(self, mark: Reading) -> range:
+        left, right = round(self.x(mark.start)), round(self.x(mark.end))
+        inset = min(4, (right - left) // 10)
+        return range(left + inset, max(left + inset + 1, right - inset - 1))
+
     def hit(self, x: float) -> int | None:
         """Snap only within a run; allow a small target for isolated points."""
+        if self.bars:
+            painted = self._painted.get(floor(x))
+            if painted is not None:
+                return painted
+            return next((i for i, mark in enumerate(self.marks)
+                         if self.x(mark.start) <= x < self.x(mark.end)), None)
         offset = 0
         closest = None
         best = float('inf')
@@ -136,13 +149,12 @@ class Series:
     def _observed(self, draw: ImageDraw.ImageDraw, run: Run) -> None:
         points = []
         for mark in run:
-            left, right = round(self.x(mark.start)), round(self.x(mark.end))
             y = self._y(mark)
             if self.bars:
-                inset = min(4, (right-left) // 10)
-                draw.rectangle((left+inset, y, max(left+inset, right-inset-2), self.bottom),
-                               self.accent)
+                pixels = self._bar_pixels(mark)
+                draw.rectangle((pixels[0], y, pixels[-1], self.bottom), self.accent)
             else:
+                left, right = round(self.x(mark.start)), round(self.x(mark.end))
                 points.append((left, y))
                 if mark.start != mark.end:
                     points.append((right, y))
