@@ -87,14 +87,32 @@ class PublicRegressions(TestCase):
         lines = Totals().observe(later, self.local, 3)
         self.assertIn(': $2.375 ', lines[0].text)
 
+    def test_absolute_time_uses_local_date_and_minute_precision(self) -> None:
+        stamp = datetime.fromisoformat('2025-12-12T20:21:59Z').timestamp()
+        self.assertEqual(self.local.display(stamp), 'Dec 12 Fri 15:21')
+        self.settings['general']['time_format'] = '12h'
+        local = LocalTime(self.settings)
+        self.assertEqual(local.display(stamp), 'Dec 12 Fri 3:21 PM')
+        next_day = datetime.fromisoformat('2025-12-06T02:04Z').timestamp()
+        self.assertEqual(local.display(next_day), 'Dec 5 Fri 9:04 PM')
+
+    def test_system_clock_follows_locale_without_seconds(self) -> None:
+        from unittest.mock import patch
+
+        self.settings['general']['time_format'] = 'system'
+        stamp = datetime.fromisoformat('2025-12-12T20:21:59Z').timestamp()
+        for pattern, expected in [('%r', '3:21 PM'), ('%I:%M:%S %p', '3:21 PM'), ('%H:%M:%S', '15:21')]:
+            with self.subTest(pattern=pattern), patch('locale.nl_langinfo', return_value=pattern):
+                self.assertEqual(LocalTime(self.settings).display(stamp), 'Dec 12 Fri ' + expected)
+
     def test_twelve_hour_update_and_reset_distinguish_midnight_from_noon(self) -> None:
         self.settings['general']['time_format'] = '12h'
         midnight = datetime.fromisoformat('2026-01-08T05:00Z').timestamp()
         sample = CodexSnapshot(StripValue('60%', 'Weekly'), (MenuLine('Reset'),),
                                quota=Quota(midnight, 'sample'), resets=((0, int(midnight) + 43200),))
         view = Readings(self.fail).accept(sample, self.settings)
-        self.assertIn('12:00 PM', view.menu[0].text)
-        self.assertIn('12:00 AM', view.menu[1].text)
+        self.assertEqual(view.menu[0].text, 'Resets: Jan 8 Thu 12:00 PM')
+        self.assertEqual(view.menu[1].text, 'Updated: Jan 8 Thu 12:00 AM (America/New_York)')
 
     @skipUnless(os.environ.get('BURNSTRIP_TEST_XVFB') == '1', 'Requires isolated Xvfb')
     def test_previous_cache_cleanup_preserves_restarted_renderer_image(self) -> None:

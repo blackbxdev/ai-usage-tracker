@@ -7,6 +7,7 @@ from time import time
 
 from burnstrip.contracts import MenuLine, Settings, Snapshot, StripValue
 from burnstrip.monitoring import Quota, Window
+from burnstrip.timestamps import format_timestamp
 
 from .codex_stdio import CodexError, Message, read_limits
 
@@ -105,7 +106,7 @@ class CodexProvider:
             reset = window.get('resetsAt')
             if type(reset) is int and 0 < reset < 253402214400:
                 resets.append((len(lines), reset))
-                lines.append(MenuLine(f'Resets: {datetime.fromtimestamp(reset):%a %I:%M %p}'))
+                lines.append(MenuLine('Resets: ' + format_timestamp(datetime.fromtimestamp(reset))))
         if selected is None:
             raise CodexError
         banked = _banked_resets(result)

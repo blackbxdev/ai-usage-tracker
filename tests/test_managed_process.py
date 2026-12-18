@@ -108,6 +108,26 @@ class ManagedProcess(unittest.TestCase):
             bundle = ReleaseBundle(manifest, Path(str(tar) + '.sig').read_bytes(), tar.name, stream)
             return verify_and_stage(NEW, bundle, self.root / 'releases', pin=self.pin).directory
 
+    def test_staged_analytics_imports(self) -> None:
+        fixture = self.repo / 'burnstrip/analytics/stage_fixture.py'
+        fixture.write_text('from ..timestamps import format_timestamp\n')
+        modules = [path.relative_to(self.repo) for folder in ('analytics', 'ui')
+                   for path in (self.repo / 'burnstrip' / folder).rglob('*.py')]
+        modules.append(Path('burnstrip/timestamps.py'))
+        self.sign()
+        stage = self.stage()
+        probe = (
+            'from burnstrip.ui.analytics import AnalyticsWindow\n'
+            'from importlib import import_module\n'
+            'from pathlib import Path\n'
+            'import sys\n'
+            'for path in map(Path, sys.argv[1:]):\n'
+            '    name = ".".join(path.with_suffix("").parts).removesuffix(".__init__")\n'
+            '    assert Path(import_module(name).__file__).resolve() == path.resolve(), name\n'
+        )
+        subprocess.run(['/usr/bin/python3', '-B', '-s', '-c', probe, *modules],
+                       cwd=stage, env=self.env, check=True, timeout=15)
+
     def test_sign_exact_tag_deterministic_and_verify(self):
         self.sign()
         again = self.home / 'again'

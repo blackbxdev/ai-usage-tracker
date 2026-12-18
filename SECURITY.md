@@ -63,6 +63,14 @@ The corresponding roots are `XDG_CONFIG_HOME`, `XDG_STATE_HOME` and `XDG_CACHE_H
 Analytics records accepted provider polls even if the window is closed.
 It keeps one point per provider per 15-minute interval in a rolling 30-day window, ignoring expired points on load and pruning on subsequent samples.
 Older data can remain on disk until the next write.
+The [Analytics preview](docs/ANALYTICS.md) reads older `analytics.json` files without a migration.
+It keeps the `keys`, `router` and `codex` arrays and adds an optional `router_breaks` string when it records credit adjustments.
+Each character corresponds to one `router` row: `1` breaks the chart before that row and `0` adds no break.
+This preserves a break even if a later poll replaces the reading in the same 15-minute interval.
+Without the mask, Burnstrip can still detect adjustments visible in consecutive rows.
+An invalid character or length makes saved history unavailable.
+The file does not store current key limits, banked reset counts, reset schedules or forecasts.
+When an accepted reading changes the key or Codex account scope, Burnstrip clears that provider's history only.
 Disable providers to stop sampling, quit Burnstrip and remove `analytics.json` to clear this history.
 The demo keeps its samples in memory and does not load this file.
 
@@ -74,10 +82,10 @@ The [optional OpenRouter Lens import](burnstrip/migration.py) reads compatible p
 Saving the draft copies missing daily and key usage baselines without importing credentials, overwriting existing usage files or changing the originals.
 [Uninstalling](uninstall.sh) does not clear these directories, remove the keyring entry or sign you out of Codex.
 
-Treat the panel, menu, notification history and browser activity links as private.
+Treat the panel, menu, Analytics charts, notification history and browser activity links as private.
 The activity URL can include a workspace ID and date range.
 Use [synthetic tests](CONTRIBUTING.md#run-the-tests-offline) for reproductions.
 
 Managed migration stores normalized dependency paths and private copies of supported drop-ins (including comments) under `~/.local/share/burnstrip-managed/`. Keep backups private. The release signature does not authenticate external dependencies. Only use trusted local installations: even [preflight](docs/UPDATES.md#managed-updates) loads native panel libraries in a separate process.
 
-Last verified: 2026-12-17 at `1.3.2` (candidate source).
+Last verified: 2026-12-18 at `e9a24c9` (Analytics history).

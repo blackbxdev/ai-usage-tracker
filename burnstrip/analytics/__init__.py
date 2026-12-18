@@ -6,23 +6,18 @@ from itertools import pairwise
 from pathlib import Path
 from re import fullmatch
 from time import time
-from typing import Final, NamedTuple
+from typing import Final, Literal, NamedTuple, assert_never
 
 from ..config import ConfigError, Document, Json, read_document, write_document
 from ..contracts import Snapshot
 from ..paths import state_dir
 from ..providers.codex import CodexSnapshot
 from ..providers.openrouter import OpenRouterSnapshot, OpenRouterUsage
+from .models import AfterAdjustment, Spend as Spend
 
 DAY: Final = 86400
 STEP: Final = 900
 LIMIT: Final = 30 * DAY // STEP + 1
-
-
-class Spend(NamedTuple):
-    at: float
-    total: float | None
-    balance: float
 
 
 class Allowance(NamedTuple):
@@ -42,9 +37,16 @@ def buckets(points: Iterable[tuple[float, float | None]], now: float, hours: int
     return result
 
 
+def current_credit_period(points: Sequence[Spend]) -> Sequence[Spend]:
+    for i in range(len(points) - 1, -1, -1):
+        if isinstance(points[i], AfterAdjustment):
+            return points[i:]
+    return points
+
+
 def projected_day(points: Sequence[Spend], now: float) -> float | None:
-    """Extrapolate usage, not balance changes (which include deposits)."""
-    recent = [(p.at, p.total) for p in points if 0 <= now - p.at <= DAY]
+    """Legacy hourly estimate. Use metrics.router_summary for live forecasts."""
+    recent = [(p.at, p.total) for p in current_credit_period(points) if 0 <= now - p.at <= DAY]
     if not recent or now - recent[-1][0] > STEP:
         return None
     totals = [total for _, total in recent if total is not None]
@@ -64,11 +66,11 @@ def _number(value: Json, low: float, high: float) -> float:
     raise ConfigError('Invalid analytics number')
 
 
-def _rows(raw: Json, now: float) -> Iterable[tuple[float, Json, Json]]:
+def _rows(raw: Json, now: float) -> Iterable[tuple[int, float, Json, Json]]:
     if not isinstance(raw, list) or len(raw) > LIMIT:
         raise ConfigError('Invalid analytics series')
     last = -1
-    for row in raw:
+    for index, row in enumerate(raw):
         if not isinstance(row, list) or len(row) != 3:
             raise ConfigError('Invalid analytics row')
         stamp = _number(row[0], 0, 253402214400)
@@ -76,11 +78,11 @@ def _rows(raw: Json, now: float) -> Iterable[tuple[float, Json, Json]]:
             raise ConfigError('Unordered analytics series')
         last = int(stamp // STEP)
         if 0 <= now - stamp <= 30 * DAY:
-            yield stamp, row[1], row[2]
+            yield index, stamp, row[1], row[2]
 
 
 class Analytics:
-    """Single-owner rolling series; persist at most once per new provider bucket."""
+    """Persist new slots and changes to the credit baseline within a slot."""
 
     def __init__(self, path: Path | None = None, *, demo: bool = False, clock: Callable[[], float] = time):
         self.clock = clock
@@ -89,9 +91,14 @@ class Analytics:
         self.warning = ''
         self.router: list[Spend] = []
         self.codex: list[Allowance] = []
+        self.codex_valid = False
         self.usage: OpenRouterUsage | None = None
         self.resets: dict[int, int] = {}
         self.banked_resets: int | None = None
+        # Live-only provenance. Slot boundaries survive same-slot replacements.
+        self.reset_since: dict[int, float] = {}
+        self.breaks: dict[int, set[float]] = {18000: set(), 604800: set()}
+        self.router_after: float = -1
         self._keys = ['', '']
         if demo:
             return
@@ -101,11 +108,20 @@ class Analytics:
             if not isinstance(keys, list) or len(keys) != 2:
                 raise ConfigError('Invalid analytics scopes')
             now = clock()
-            router = [Spend(at, _number(t, 0, 1e65), _number(b, -1e65, 1e65))
-                      for at, t, b in _rows(data.get('router'), now)]
+            raw = data.get('router')
+            flags = data.get('router_breaks')
+            if 'router_breaks' in data and not (isinstance(raw, list) and isinstance(flags, str)
+                                                and len(flags) == len(raw) and not set(flags) - {'0', '1'}):
+                raise ConfigError('Invalid analytics breaks')
+            router: list[Spend] = []
+            for index, at, t, b in _rows(raw, now):
+                point = Spend(at, _number(t, 0, 1e65), _number(b, -1e65, 1e65))
+                if (isinstance(flags, str) and flags[index] == '1') or (router and point.adjusted_from(router[-1])):
+                    point = AfterAdjustment(*point)
+                router.append(point)
             codex = [Allowance(at, None if s is None else _number(s, 0, 100),
                                None if w is None else _number(w, 0, 100))
-                     for at, s, w in _rows(data.get('codex'), now)]
+                     for _, at, s, w in _rows(data.get('codex'), now)]
             if any(a.total is None or b.total is None or b.total < a.total for a, b in pairwise(router)):
                 raise ConfigError('Invalid analytics counter')
             for i, rows in enumerate((router, codex)):
@@ -120,6 +136,20 @@ class Analytics:
         except (ConfigError, OSError):
             self.warning = 'Saved history unavailable.'
 
+    def invalidate(self, provider: Literal['openrouter', 'codex']) -> None:
+        """Call on failed polls, disable or reconfiguration, even with the UI closed."""
+        match provider:
+            case 'openrouter':
+                self.usage = None
+                self.router_after = self.router[-1].at if self.router else -1
+            case 'codex':
+                self.codex_valid = False
+                self.resets.clear()
+                self.reset_since.clear()
+                self.banked_resets = None
+            case other:
+                assert_never(other)
+
     def accept(self, sample: Snapshot) -> None:
         """Only the offline demo supplies generic snapshots without provider metadata."""
         now = self.clock()
@@ -127,25 +157,38 @@ class Analytics:
             case OpenRouterSnapshot(usage=u):
                 point = Spend(u.fetched_at, float(u.total_usage), float(u.balance))
                 if point.total is None or not (0 <= point.total <= 1e65 and abs(point.balance) <= 1e65):
+                    self.invalidate('openrouter')
                     return
                 scope = sha256(u.key_id.encode()).hexdigest()
                 if not self._fresh(self.router, point.at, now):
+                    self.invalidate('openrouter')
                     return
                 previous = self.router[-1].total if self.router else None
                 if scope != self._keys[0] or previous is None or point.total < previous:
                     self.router.clear()
                 self._keys[0], self.usage = scope, u
-                save = self._append(self.router, point)
+                last_point = self.router[-1] if self.router else None
+                marked = (isinstance(last_point, AfterAdjustment) and
+                          last_point.at // STEP == point.at // STEP)
+                adjusted = last_point is not None and point.adjusted_from(last_point)
+                if marked or adjusted:
+                    point = AfterAdjustment(*point)
+                save = self._append(self.router, point) or adjusted
             case CodexSnapshot(quota=q, resets=resets):
                 values = {w.duration: w.remaining for w in q.windows if 0 <= w.remaining <= 100}
                 quota = Allowance(q.fetched_at, values.get(18000), values.get(604800))
                 if not self._fresh(self.codex, quota.at, now):
+                    self.invalidate('codex')
                     return
                 scope = sha256(q.scope.encode()).hexdigest()
                 if scope != self._keys[1]:
                     self.codex.clear()
+                    self.invalidate('codex')
+                    for slots in self.breaks.values():
+                        slots.clear()
                 self._keys[1] = scope
                 self.banked_resets = sample.banked_resets
+                previous_resets = self.resets.copy()
                 self.resets.clear()
                 # Codex emits one menu line per window, followed by its optional reset line.
                 by_line = dict(resets)
@@ -157,7 +200,25 @@ class Analytics:
                             self.resets[window.duration] = stamp
                         line += 1
                     line += 1
+                for duration, value in ((18000, quota.session), (604800, quota.weekly)):
+                    reset = self.resets.get(duration)
+                    slots = self.breaks[duration]
+                    if self.codex:
+                        last = self.codex[-1]
+                        before = last.session if duration == 18000 else last.weekly
+                        if (value is None or before is None or value > before or
+                                reset != previous_resets.get(duration) or
+                                quota.at // STEP > last.at // STEP + 1):
+                            self.reset_since.pop(duration, None)
+                            slots.add(quota.at // STEP)
+                            slots.difference_update({s for s in slots if s < now // STEP - LIMIT})
+                    if (value is not None and q.scope.strip() and q.scope != 'codex-unidentified'
+                            and reset is not None and 0 < reset - quota.at <= duration):
+                        self.reset_since.setdefault(duration, quota.at)
+                    else:
+                        self.reset_since.pop(duration, None)
                 save = self._append(self.codex, quota)
+                self.codex_valid = True
             case Snapshot(strip=strip) if self.demo:
                 if strip.description == 'OpenRouter balance' and fullmatch(r'\$[0-9]{1,12}(?:\.[0-9]{1,8})?', strip.text):
                     self.usage = None
@@ -173,9 +234,9 @@ class Analytics:
                             quota = Allowance(now, None, value)
                         case _:
                             return
-                    self.banked_resets = None
-                    self.resets.clear()
+                    self.invalidate('codex')
                     self._append(self.codex, quota)
+                    self.codex_valid = True
                 save = False
             case _:
                 return
@@ -185,6 +246,9 @@ class Analytics:
         if save and not self.demo:
             data: Document = {'keys': [*self._keys], 'router': [list(p) for p in self.router],
                               'codex': [list(p) for p in self.codex]}
+            flags = ''.join('1' if isinstance(p, AfterAdjustment) else '0' for p in self.router)
+            if '1' in flags:
+                data['router_breaks'] = flags
             try:
                 write_document(self.path, data, replace=True)
                 self.warning = ''

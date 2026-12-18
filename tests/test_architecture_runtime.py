@@ -190,7 +190,7 @@ class TrayTests(Isolated):
             self.runtime._onboard()
             self.runtime.settings()
             hooks = {'test_provider': self.runtime.test_provider,
-                     'save_key': self.desktop.save_key, 'migrate': self.desktop.migrate}
+                     'save_key': self.runtime._save_key, 'migrate': self.desktop.migrate}
             self.assertEqual(onboarding.call_args.kwargs, hooks)
             self.assertIsNotNone(self.runtime.updates)
             self.assertEqual(settings.call_args.kwargs, {**hooks, 'updates': self.runtime.updates,

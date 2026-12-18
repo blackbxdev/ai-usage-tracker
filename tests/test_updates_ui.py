@@ -192,7 +192,7 @@ class UpdatesTests(unittest.TestCase):
         self.controller.publish(status='offline', can_check=False, retry_at=3600)
         self.assertFalse(self.page.check.get_sensitive())
         self.assertIn('Offline', self.page.status.get_text())
-        self.assertIn('Retry at 1970-01-01 01:00', self.page.status.get_text())
+        self.assertIn('Retry at Jan 1 Thu 01:00.', self.page.status.get_text())
         self.page.check.clicked()
         self.assertFalse(self.controller.calls)
         self.controller.publish(can_check=True, retry_at=None)
@@ -220,7 +220,7 @@ class UpdatesTests(unittest.TestCase):
     def test_offline_then_current(self) -> None:
         self.controller.publish(status='offline', last_checked=0)
         self.assertIn('Offline', self.page.status.get_text())
-        self.assertIn('1970-01-01 00:00', self.page.checked.get_text())
+        self.assertIn('Jan 1 Thu 00:00', self.page.checked.get_text())
         self.assertTrue(self.page.check.get_sensitive())
         self.controller.publish(status='current', latest='v1.1.0')
         self.assertIn('up to date', self.page.status.get_text())
