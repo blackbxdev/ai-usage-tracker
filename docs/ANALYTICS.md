@@ -13,7 +13,8 @@ Choose **Refresh Now** in the panel menu to retry.
 
 The [range selector](../burnstrip/ui/analytics.py) applies across tabs: **Last hour**, **Last 6 hours**, **Last 24 hours** (default), **Last 7 days** or **Last 30 days**.
 Hover over a bar or point to read its value and time, or focus the [chart](../burnstrip/ui/chart.py) and use **←** and **→**.
-**Home** and **End** jump to the first and last observations.
+**Home** and **End** select the first and last bar or point on the chart.
+When a Codex forecast appears, **End** selects the forecast endpoint rather than the last observed reading.
 Under **Settings → General**, choose **Time zone** and **Clock** (`system`, `12h` or `24h`).
 The [display settings](../burnstrip/readings.py) change how you see times, such as `Dec 18 Fri 3:30 PM` or `Dec 18 Fri 15:30`, without changing stored timestamps.
 
@@ -30,6 +31,9 @@ See [local history and cache compatibility](../SECURITY.md#what-stays-on-your-co
 - **Spend** (default) shows dollars spent between adjacent readings of cumulative account usage.
 - **Balance** shows the account balance in dollars at each reading.
 - **Burn** shows the interval rate in dollars per hour, unlike the menu's dollars per minute.
+
+When the chart is crowded, Burnstrip [groups adjacent spending intervals](../burnstrip/ui/chart_plot.py) without crossing gaps.
+Hovering or using the arrow keys shows the total for each bar, not the individual amounts within it.
 
 Observed spend excludes gaps and intervals crossing a detected top-up or credit adjustment.
 Burnstrip never spreads that missing spend across the chart.
