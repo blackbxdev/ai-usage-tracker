@@ -48,6 +48,54 @@ class AnalyticsRuntime(Isolated):
         self.app.scheduler.tick(force=True)
         self.flush()
 
+    def test_cached_codex_clock_change_preserves_pending_poll(self) -> None:
+        self.app.open_analytics()
+        self.data['general'].update(timezone='Asia/Tokyo', time_format='12h')
+        with patch.object(self.history, 'accept') as accept, patch('burnstrip.readings.AlertMonitor.__call__') as alert:
+            self.app.apply(self.data)
+            menu = self.app.scheduler.views()['codex'].menu
+            self.assertIn(MenuLine('Updated: Jan 15 Fri 5:00 PM (Asia/Tokyo)'), menu)
+            self.assertIn(MenuLine('Resets: Jan 15 Fri 7:00 PM'), menu)
+            self.quota.assert_called_once()
+            self.app.scheduler.tick(force=True)
+            self.data['general']['time_format'] = '24h'
+            self.app.apply(self.data)
+            menu = self.app.scheduler.views()['codex'].menu
+            self.assertIn(MenuLine('Updated: Jan 15 Fri 17:00 (Asia/Tokyo)'), menu)
+            self.assertIn(MenuLine('Resets: Jan 15 Fri 19:00'), menu)
+            accept.assert_not_called()
+            alert.assert_not_called()
+        self.flush()
+        self.assertEqual(self.quota.call_count, 2)
+        self.assertEqual(self.history.codex[-1].at, NOW + 900)
+        self.assertIn(MenuLine('Updated: Jan 15 Fri 17:15 (Asia/Tokyo)'), self.app.scheduler.views()['codex'].menu)
+
+    def test_rejected_submissions_refresh_open_analytics(self) -> None:
+        self.app.open_analytics()
+        window = self.app.analytics_window
+        assert window is not None
+        with (patch.object(self.app.pool, 'submit', side_effect=RuntimeError),
+              patch.object(window, 'refresh', wraps=window.refresh) as refresh):
+            self.app.scheduler.tick(force=True)
+            self.assertEqual(self.app.scheduler.views()['codex'].menu, (MenuLine('Refresh failed'),))
+            self.assertIsNone(self.history.banked_resets)
+            self.assertIsNone(self.history.usage)
+            self.assertEqual(refresh.call_count, 2)
+        self.poll()
+        self.assertEqual(self.history.banked_resets, 0)
+        self.assertIsNotNone(self.history.usage)
+
+    def test_repeated_failure_notifies_only_failed_provider_with_window_closed(self) -> None:
+        self.quota.side_effect = OSError
+        with patch.object(self.history, 'invalidate', wraps=self.history.invalidate) as invalidate:
+            self.poll()
+            invalidate.assert_called_once_with('codex')
+            invalidate.reset_mock()
+            self.history.clock = lambda: NOW + 901
+            self.balance.return_value = router(NOW + 901, 3)
+            self.poll()
+            invalidate.assert_called_once_with('codex')
+
     def test_router_failure_and_recovery_with_window_closed(self) -> None:
         self.balance.side_effect = OSError
         self.poll()

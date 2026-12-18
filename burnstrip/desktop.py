@@ -13,7 +13,7 @@ from .notifications import Alert
 from .paths import cache_dir
 from .providers.codex import CodexProvider
 from .providers.openrouter import ACTIVITY, DASHBOARD, OpenRouterProvider, activity_url
-from .readings import Readings
+from .readings import LocalTime, Readings
 from .ui import OnboardingDialog, SettingsDialog
 from .ui.indicator import Actions, AyatanaBackend, Backend, Indicator
 from .updates.controller import Controller
@@ -193,6 +193,8 @@ class Desktop(Runtime):
                         self.readings.totals.records.pop(name, None)
         if not checked['providers']['openrouter']['enabled']:
             self.readings = None
+        if any(self.current['general'][key] != checked['general'][key] for key in ('timezone', 'time_format')):
+            self.scheduler.reformat('codex', LocalTime(checked).codex_menu)
         self.current = checked
         self.first_launch = False
         # Even unchanged JSON can accompany a new key. Retire pending reads before polling again.

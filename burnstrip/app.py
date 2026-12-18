@@ -37,7 +37,7 @@ class Runtime:
         for adapter in (SampleOpenRouter(), SampleCodex()) if demo else adapters:
             registry.register(adapter)
         self.available = {p.provider_id for p in registry.ordered(())}
-        self.scheduler = Scheduler(registry, self._dispatch, accept=self._accept)
+        self.scheduler = Scheduler(registry, self._dispatch, accept=self._accept, on_failure=self._poll_failed)
         self.pool = ThreadPoolExecutor(max_workers=2)
         self.loop = GLib.MainLoop()
         self.closed = False
@@ -158,19 +158,15 @@ class Runtime:
             self.updates.tick()
         return True
 
+    def _poll_failed(self, key: str) -> None:
+        if key == 'openrouter' or key == 'codex':
+            self.analytics.invalidate(key)
+        self._refresh_views()
+
     def _dispatch(self, work: Work, complete: Complete) -> None:
         def deliver(result: Snapshot | None) -> None:
-            if self.closed:
-                return
-            before = self.scheduler.views() if result is None else {}
-            if not complete(result):
-                return
-            if result is None:
-                after = self.scheduler.views()
-                for key in ('openrouter', 'codex'):
-                    if before.get(key) != after.get(key):
-                        self.analytics.invalidate(key)
-            self._refresh_views()
+            if not self.closed and complete(result) and result is not None:
+                self._refresh_views()
 
         def worker() -> None:
             GLib.idle_add(deliver, work())
