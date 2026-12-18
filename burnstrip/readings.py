@@ -11,19 +11,20 @@ from .notifications import Alert, AlertMonitor
 from .paths import state_dir
 from .providers.codex import CodexSnapshot
 from .providers.openrouter import OpenRouterSnapshot, OpenRouterUsage
+from .timestamps import format_timestamp
 
 
 class LocalTime:
     def __init__(self, data: Config) -> None:
         self.name = str(data['general']['timezone'])
         self.zone = None if self.name == 'system' else ZoneInfo(self.name)
-        self.fmt = {'12h': '%I:%M %p', '24h': '%H:%M', 'system': '%X'}[str(data['general']['time_format'])]
+        self.clock = str(data['general']['time_format'])
 
     def at(self, stamp: float) -> datetime:
         return datetime.fromtimestamp(stamp, self.zone)
 
     def display(self, stamp: float) -> str:
-        return self.at(stamp).strftime('%a ' + self.fmt)
+        return format_timestamp(self.at(stamp), self.clock)
 
 
 def _counter(value: object) -> Decimal:

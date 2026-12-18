@@ -138,6 +138,7 @@ class AnalyticsTests(unittest.TestCase):
         from burnstrip.ui.analytics import AnalyticsWindow, Gtk
         opened: list[str] = []
         config = default_config()
+        config['general'].update(timezone='America/New_York', time_format='12h')
         config['providers']['openrouter']['enabled'] = True
         config['providers']['codex']['enabled'] = True
         window = AnalyticsWindow(self.history, config, opened.append)
@@ -147,6 +148,12 @@ class AnalyticsTests(unittest.TestCase):
         self.history.accept(codex())
         window.refresh(config)
         self.assertEqual(window.tabs.get_n_pages(), 3)
+        router_widgets = window.pages[1].get_children()
+        self.assertIn('Last provider reading · Jan 15 Fri 3:00 AM',
+                      [w.get_text() for w in router_widgets if isinstance(w, Gtk.Label)])
+        tips = [bar.get_tooltip_text() for box in router_widgets if isinstance(box, Gtk.Box)
+                for bar in box.get_children() if bar.get_tooltip_text()]
+        self.assertIn('Jan 14 Thu 3:00 AM · no reading', tips)
         bars = [child.get_fraction() for child in window.pages[0].get_children()
                 if isinstance(child, Gtk.ProgressBar)]
         self.assertEqual(bars, [0, 0.74])
