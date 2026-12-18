@@ -13,7 +13,7 @@ from .notifications import Alert
 from .paths import cache_dir
 from .providers.codex import CodexProvider
 from .providers.openrouter import ACTIVITY, DASHBOARD, OpenRouterProvider, activity_url
-from .readings import Readings
+from .readings import LocalTime, Readings
 from .ui import OnboardingDialog, SettingsDialog
 from .ui.indicator import Actions, AyatanaBackend, Backend, Indicator
 from .updates.controller import Controller
@@ -137,15 +137,28 @@ class Desktop(Runtime):
             return False
         return True
 
+    def _retire_router(self) -> None:
+        self.scheduler.configure({'providers': {'codex': self.current['providers']['codex']}})
+
+    def _save_key(self, value: str) -> None:
+        save_key(value)
+        router = self.current['providers']['openrouter']
+        if self.closed or not router['enabled'] or router['credential_source'] != 'keyring':
+            return
+        self._retire_router()
+        self.scheduler.configure(self.current)
+        self.analytics.invalidate('openrouter')
+        self._refresh_views()
+
     def _onboard(self) -> OnboardingDialog:
         dialog = OnboardingDialog(dict(self.current), lambda data: self.apply(data, import_usage=dialog.imported),
-                                  {}, test_provider=self.test_provider, save_key=save_key, migrate=migrate)
+                                  {}, test_provider=self.test_provider, save_key=self._save_key, migrate=migrate)
         return dialog
 
     def settings(self) -> SettingsDialog:
         if self.dialog is None:
             dialog = SettingsDialog(dict(self.current), lambda data: self.apply(data, import_usage=dialog.imported),
-                                    test_provider=self.test_provider, save_key=save_key, migrate=migrate,
+                                    test_provider=self.test_provider, save_key=self._save_key, migrate=migrate,
                                     updates=self.updates, installer=self.installer)
             self.dialog = dialog
             self.dialog.connect('destroy', self._dialog_closed)
@@ -180,10 +193,12 @@ class Desktop(Runtime):
                         self.readings.totals.records.pop(name, None)
         if not checked['providers']['openrouter']['enabled']:
             self.readings = None
+        if any(self.current['general'][key] != checked['general'][key] for key in ('timezone', 'time_format')):
+            self.scheduler.reformat('codex', LocalTime(checked).codex_menu)
         self.current = checked
         self.first_launch = False
         # Even unchanged JSON can accompany a new key. Retire pending reads before polling again.
-        self.scheduler.configure({})
+        self._retire_router()
         self._activate()
 
     def _accept(self, sample: Snapshot) -> Snapshot:

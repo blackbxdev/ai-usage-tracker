@@ -1,12 +1,12 @@
 from collections.abc import Callable, Iterable, Mapping
 from concurrent.futures import ThreadPoolExecutor
+from copy import deepcopy
 
 from . import config
 from .analytics import Analytics
 from .contracts import Provider, Snapshot
 from .demo import SampleCodex, SampleOpenRouter, demo_config
 from .paths import config_path
-from .providers.codex import CodexSnapshot
 from .registry import Registry
 from .scheduler import Complete, Scheduler, Work
 from .ui import OnboardingDialog, SettingsDialog
@@ -30,13 +30,14 @@ class Runtime:
         self.updates: Controller | None = None
         self.first_launch = not demo and not config_path().exists()
         self.current = demo_config() if demo else config.load_config()
+        self._active_providers = deepcopy(self.current['providers'])
         self.renderer = renderer
         self.tests = {} if demo else dict(tests or {})
         registry = Registry()
         for adapter in (SampleOpenRouter(), SampleCodex()) if demo else adapters:
             registry.register(adapter)
         self.available = {p.provider_id for p in registry.ordered(())}
-        self.scheduler = Scheduler(registry, self._dispatch, accept=self._accept)
+        self.scheduler = Scheduler(registry, self._dispatch, accept=self._accept, on_failure=self._poll_failed)
         self.pool = ThreadPoolExecutor(max_workers=2)
         self.loop = GLib.MainLoop()
         self.closed = False
@@ -93,9 +94,6 @@ class Runtime:
         self.analytics_window = None
 
     def _refresh_views(self) -> None:
-        # Failed, pending-first and disabled slots have no current Codex snapshot.
-        if not isinstance(self.scheduler.views().get('codex'), CodexSnapshot):
-            self.analytics.banked_resets = None
         if self.analytics_window is not None:
             self.analytics_window.refresh(self.current)
         self._draw()
@@ -141,6 +139,14 @@ class Runtime:
         if self.updates is not None:
             self.updates.configure(self.current)
         self.scheduler.configure(self.current)
+        previous = self._active_providers
+        current = self.current['providers']
+        for key in ('openrouter', 'codex'):
+            if (previous[key]['enabled'] and not current[key]['enabled']
+                    or previous[key]['credential_source'] != current[key]['credential_source']
+                    or previous[key].get('workspace_id') != current[key].get('workspace_id')):
+                self.analytics.invalidate(key)
+        self._active_providers = deepcopy(current)
         self._refresh_views()
         self._tick()
         if not self.timer:
@@ -152,9 +158,14 @@ class Runtime:
             self.updates.tick()
         return True
 
+    def _poll_failed(self, key: str) -> None:
+        if key == 'openrouter' or key == 'codex':
+            self.analytics.invalidate(key)
+        self._refresh_views()
+
     def _dispatch(self, work: Work, complete: Complete) -> None:
         def deliver(result: Snapshot | None) -> None:
-            if not self.closed and complete(result):
+            if not self.closed and complete(result) and result is not None:
                 self._refresh_views()
 
         def worker() -> None:

@@ -26,6 +26,24 @@ class LocalTime:
     def display(self, stamp: float) -> str:
         return format_timestamp(self.at(stamp), self.clock)
 
+    def updated(self, stamp: float) -> MenuLine:
+        return MenuLine(f'Updated: {self.display(stamp)} ({self.name})')
+
+    def codex_menu(self, sample: Snapshot) -> Snapshot:
+        if not isinstance(sample, CodexSnapshot):
+            return sample
+        lines = list(sample.menu)
+        for index, reset in sample.resets:
+            lines[index] = MenuLine('Resets: ' + self.display(reset))
+        updated = self.updated(sample.quota.fetched_at)
+        for index, line in enumerate(lines):
+            if line.text.startswith('Updated:'):
+                lines[index] = updated
+                break
+        else:
+            lines.append(updated)
+        return replace(sample, menu=tuple(lines))
+
 
 def _counter(value: object) -> Decimal:
     if isinstance(value, str) and len(value) <= 80:
@@ -118,9 +136,7 @@ class Readings:
         strip = sample.strip
         if isinstance(sample, CodexSnapshot):
             self.monitor(sample.quota, data)
-            stamp = sample.quota.fetched_at
-            for index, reset in sample.resets:
-                lines[index] = MenuLine('Resets: ' + local.display(reset))
+            lines = list(local.codex_menu(sample).menu)
         elif isinstance(sample, OpenRouterSnapshot):
             usage = sample.usage
             stamp = usage.fetched_at
@@ -131,9 +147,9 @@ class Readings:
                 lines.extend([MenuLine(f'Spent since last check: ${burn.spent:.2f}'),
                               MenuLine(f'Rate: ${burn.per_minute:.2f}/min · rolling ${burn.rolling_per_minute:.2f}/min')])
             lines.extend(self.totals.observe(usage, local, prefs['decimals']))
+            lines.append(local.updated(stamp))
         else:
             return sample
-        lines.append(MenuLine(f'Updated: {local.display(stamp)} ({local.name})'))
         if self.monitor.warning:
             lines.append(MenuLine(self.monitor.warning))
         return replace(sample, strip=strip, menu=tuple(lines))
