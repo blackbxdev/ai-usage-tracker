@@ -31,13 +31,19 @@ def _bucket(result: Message) -> Message:
     return limits
 
 
-def _credit_lines(result: Message, limits: Message) -> list[MenuLine]:
-    lines: list[MenuLine] = []
+def _banked_resets(result: Message) -> int | None:
     resets = result.get('rateLimitResetCredits')
     if isinstance(resets, dict):
         count = resets.get('availableCount')
         if type(count) is int and 0 <= count <= 2**63 - 1:
-            lines.append(MenuLine(f'Banked reset credits: {count}'))
+            return count
+    return None
+
+
+def _credit_lines(limits: Message, banked: int | None) -> list[MenuLine]:
+    lines: list[MenuLine] = []
+    if banked is not None:
+        lines.append(MenuLine(f'Banked reset credits: {banked}'))
     credits = limits.get('credits')
     if isinstance(credits, dict):
         balance = credits.get('balance')
@@ -52,6 +58,7 @@ def _credit_lines(result: Message, limits: Message) -> list[MenuLine]:
 class CodexSnapshot(Snapshot):
     quota: Quota = field(repr=False)
     resets: tuple[tuple[int, int], ...]
+    banked_resets: int | None = field(default=None, repr=False)
 
 
 @dataclass(frozen=True, slots=True)
@@ -101,8 +108,9 @@ class CodexProvider:
                 lines.append(MenuLine(f'Resets: {datetime.fromtimestamp(reset):%a %I:%M %p}'))
         if selected is None:
             raise CodexError
+        banked = _banked_resets(result)
         if settings.get('show_credits') is True:
-            lines.extend(_credit_lines(result, limits))
+            lines.extend(_credit_lines(limits, banked))
         strip = StripValue(selected, f'Codex {metric} allowance remaining: {selected}')
         quota = Quota(time(), _quota_scope(result), tuple(windows))
-        return CodexSnapshot(strip, tuple(lines), quota=quota, resets=tuple(resets))
+        return CodexSnapshot(strip, tuple(lines), quota=quota, resets=tuple(resets), banked_resets=banked)

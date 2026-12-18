@@ -91,6 +91,7 @@ class Analytics:
         self.codex: list[Allowance] = []
         self.usage: OpenRouterUsage | None = None
         self.resets: dict[int, int] = {}
+        self.banked_resets: int | None = None
         self._keys = ['', '']
         if demo:
             return
@@ -144,6 +145,7 @@ class Analytics:
                 if scope != self._keys[1]:
                     self.codex.clear()
                 self._keys[1] = scope
+                self.banked_resets = sample.banked_resets
                 self.resets.clear()
                 # Codex emits one menu line per window, followed by its optional reset line.
                 by_line = dict(resets)
@@ -171,6 +173,7 @@ class Analytics:
                             quota = Allowance(now, None, value)
                         case _:
                             return
+                    self.banked_resets = None
                     self.resets.clear()
                     self._append(self.codex, quota)
                 save = False
