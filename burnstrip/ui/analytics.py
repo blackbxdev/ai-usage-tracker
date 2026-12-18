@@ -95,7 +95,7 @@ class AnalyticsWindow(Gtk.Window):
         self.tabs.show_all()
 
     def _stamp(self, at: float) -> str:
-        return self.local.at(at).strftime('%b %d ') + self.local.display(at)
+        return self.local.display(at)
 
     def _router(self, page: Gtk.Box) -> None:
         rows = self.history.router
