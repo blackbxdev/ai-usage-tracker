@@ -27,6 +27,8 @@ def compact_rows(key: str, view: Snapshot, config: Config) -> tuple[str, ...]:
         if any(text.startswith('Key usage (') and text.endswith('(not saved)') for text in lines):
             rows.append('Key usage not saved')
         return tuple(dict.fromkeys(rows))
+    if key == 'claude':
+        return (name + stale, *(lines or ('Waiting for Claude Code',)))
     if key != 'codex':
         return (f'{name} — {view.strip.description}: {value}{stale}',)
 

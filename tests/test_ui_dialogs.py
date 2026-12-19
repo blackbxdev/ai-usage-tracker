@@ -15,12 +15,14 @@ def fixture() -> dict:
         'general': dict(timezone='system', time_format='system', launch_on_login=False,
                         show_disconnected=False),
         'appearance': dict(font_size=12, icon_size=16, icon_gap=5, provider_gap=12,
-                           icon_paths={'openrouter': None, 'codex': None},
-                           show_icons=True, order=['openrouter', 'codex'], highlight_burn=True),
+                           icon_paths={'openrouter': None, 'codex': None, 'claude': None},
+                           show_icons=True, order=['openrouter', 'codex', 'claude'], highlight_burn=True),
         'notifications': dict(enabled=True, recovery=True),
         'updates': dict(automatic=True, notify=True, interval_hours=24),
         'advanced': dict(stale_after_failures=3),
         'providers': {
+            'claude': dict(enabled=False, refresh_seconds=15, alerts_enabled=False,
+                           metric='session', warning_percent=20, decimals=0),
             'openrouter': dict(enabled=False, credential_source='environment', workspace_id=None,
                                refresh_seconds=30, alerts_enabled=True, cooldown_seconds=300,
                                rolling_window_seconds=300, baseline_gap_seconds=90,
@@ -111,7 +113,7 @@ class DialogTests(unittest.TestCase):
         dialog.response(Gtk.ResponseType.OK)
         expected = fixture()
         expected['providers']['openrouter'].update(enabled=True, burn_alert_per_minute='0.25')
-        expected['appearance']['order'].reverse()
+        expected['appearance']['order'] = ['codex', 'openrouter', 'claude']
         self.assertEqual(self.saved, [expected])
         self.assertEqual(self.current, fixture())
 

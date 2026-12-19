@@ -39,7 +39,7 @@ class FoundationTests(unittest.TestCase):
         self.assertFalse(data['providers']['openrouter']['enabled'])
         self.assertFalse(data['providers']['codex']['enabled'])
         data['appearance']['order'].clear()
-        self.assertEqual(default_config()['appearance']['order'], ['openrouter', 'codex'])
+        self.assertEqual(default_config()['appearance']['order'], ['openrouter', 'codex', 'claude'])
 
     def test_private_round_trip(self) -> None:
         data = default_config()

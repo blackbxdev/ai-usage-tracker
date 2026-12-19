@@ -82,7 +82,7 @@ def _visible(views: Mapping[str, Snapshot], config: Config) -> dict[str, Snapsho
         if key in views:
             result[key] = views[key]
         elif config['general']['show_disconnected']:
-            if key == 'codex':
+            if key in ('codex', 'claude'):
                 value = StripValue('--%', f"{settings.get('metric', 'weekly')} remaining")
             elif key == 'openrouter':
                 value = StripValue('$--.--', 'Balance unavailable')

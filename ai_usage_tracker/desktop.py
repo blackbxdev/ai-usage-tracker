@@ -12,6 +12,8 @@ from .contracts import Snapshot
 from .notifications import Alert
 from .paths import cache_dir
 from .providers.codex import CodexProvider
+from .providers.claude import ClaudeProvider, ClaudeSnapshot
+from .analytics.claude import display
 from .providers.openrouter import ACTIVITY, DASHBOARD, OpenRouterProvider, activity_url
 from .readings import LocalTime, Readings
 from .ui import OnboardingDialog, SettingsDialog
@@ -90,7 +92,8 @@ class Desktop(Runtime):
                 raise StartupError('Check the managed Codex executable and directory permissions.') from exc
         else:
             self.codex = CodexProvider()
-        super().__init__(adapters=(self.router, self.codex))
+        super().__init__(adapters=(self.router, self.codex, ClaudeProvider()))
+        self.claude_deadline = float('inf')
         self.deliver = deliver
         self.readings: Readings | None = None
         self.dialog: SettingsDialog | None = None
@@ -138,7 +141,7 @@ class Desktop(Runtime):
         return True
 
     def _retire_router(self) -> None:
-        self.scheduler.configure({'providers': {'codex': self.current['providers']['codex']}})
+        self.scheduler.configure({'providers': {k: v for k, v in self.current['providers'].items() if k != 'openrouter'}})
 
     def _save_key(self, value: str) -> None:
         save_key(value)
@@ -196,17 +199,39 @@ class Desktop(Runtime):
         if any(self.current['general'][key] != checked['general'][key] for key in ('timezone', 'time_format')):
             self.scheduler.reformat('codex', LocalTime(checked).codex_menu)
         self.current = checked
+        if not checked['providers']['claude']['enabled']:
+            self.analytics.claude.current = None
+        self.scheduler.reformat('claude', lambda _: display(self.analytics.claude.current, checked, self.analytics.clock()))
         self.first_launch = False
         # Even unchanged JSON can accompany a new key. Retire pending reads before polling again.
         self._retire_router()
         self._activate()
 
     def _accept(self, sample: Snapshot) -> Snapshot:
+        if isinstance(sample, ClaudeSnapshot):
+            now = self.analytics.clock()
+            obs = sample.observation
+            self.claude_deadline = obs.deadline(now) if obs else float('inf')
+            for alert in self.analytics.claude.accept(obs, self.current, now):
+                try:
+                    self.deliver(alert)
+                except (OSError, RuntimeError):
+                    print('Claude notification delivery failed.', file=sys.stderr)
+            return display(obs, self.current, now)
         if self.readings is None:
             self.readings = Readings(self.deliver)
         view = self.readings.accept(sample, self.current)
         super()._accept(sample)
         return view
+
+    def _tick(self) -> bool:
+        now = self.analytics.clock()
+        if now >= self.claude_deadline:
+            obs = self.analytics.claude.current
+            self.claude_deadline = obs.deadline(now) if obs else float('inf')
+            self.scheduler.reformat('claude', lambda _: display(obs, self.current, now))
+            self._draw()
+        return super()._tick()
 
     def _draw(self) -> None:
         show = bool(self.current['general']['show_disconnected'])

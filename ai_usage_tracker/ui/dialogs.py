@@ -8,7 +8,8 @@ from gi.repository import Gtk
 from ..config import validate_config
 from ..readings import LocalTime
 from .editor import Apply, EditDialog, Migrate, Probe, SaveKey, populate
-from .fields import FIELDS, PROVIDERS, Field, section
+from .fields import FIELDS, ORDERS, PROVIDERS, Field, section
+from .claude import setup
 from .icon_picker import IconPicker
 from .updates import Installer, Updates, UpdatesPage
 
@@ -39,6 +40,9 @@ def control(field: Field, value: object) -> Gtk.Widget:
     if field.choices:
         widget = Gtk.ComboBoxText()
         for choice in field.choices:
+            if choice in ORDERS:
+                widget.append(choice, ' → '.join(PROVIDERS[k] for k in ORDERS[choice]))
+                continue
             widget.append(choice, PROVIDERS.get(choice, 'Codex CLI' if choice == 'cli' else choice.capitalize()))
     elif isinstance(field.default, bool):
         widget = Gtk.Switch(halign=Gtk.Align.END, valign=Gtk.Align.CENTER)
@@ -91,7 +95,13 @@ class Form(EditDialog):
                 grid.attach(self.key_label, 0, row, 1, 1)
                 grid.attach(self.key_entry, 1, row, 1, 1)
                 row += 1
-            if key in ('workspace_id', 'metric'):
+            if group == 'claude' and key == 'metric':
+                button = Gtk.Button(label='Set up Claude Code…')
+                button.connect('clicked', lambda _: setup(self))
+                grid.attach(Gtk.Label(label='Local status line', xalign=0), 0, row, 1, 1)
+                grid.attach(button, 1, row, 1, 1)
+                row += 1
+            elif key in ('workspace_id', 'metric'):
                 button = self.buttons[group] = Gtk.Button(label='Test connection')
                 button.set_tooltip_text(f'Contact {title} once with these settings, without saving.')
                 button.connect('clicked', self._test, group)
@@ -214,7 +224,7 @@ class OnboardingDialog(Form):
         self.get_content_area().pack_start(box, True, True, 0)
         box.add(Gtk.Label(label='<big><b>Choose what to monitor</b></big>', use_markup=True, xalign=0))
         box.add(Gtk.Label(label='Test a connection once, or save to start regular checks.\n'
-                                'Leave both off to set up later.', xalign=0))
+                                'Leave all off to set up later.', xalign=0))
         for key in PROVIDERS:
             section(self.current, key)['enabled'] = False
             box.add(Gtk.Separator())

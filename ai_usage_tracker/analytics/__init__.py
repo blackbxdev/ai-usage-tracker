@@ -12,6 +12,7 @@ from ..config import ConfigError, Document, Json, read_document, write_document
 from ..contracts import Snapshot
 from ..paths import state_dir
 from ..providers.codex import CodexSnapshot
+from .claude import ClaudeHistory
 from ..providers.openrouter import OpenRouterSnapshot, OpenRouterUsage
 from .models import AfterAdjustment, Spend as Spend
 
@@ -88,6 +89,7 @@ class Analytics:
         self.clock = clock
         self.demo = demo
         self.path = path or state_dir() / 'analytics.json'
+        self.claude = ClaudeHistory(None if demo else self.path.with_name('claude-history.json'))
         self.warning = ''
         self.router: list[Spend] = []
         self.codex: list[Allowance] = []
