@@ -66,7 +66,7 @@ jobs:
             XDG_DATA_HOME="$root/data" XDG_RUNTIME_DIR="$root/runtime" XDG_DATA_DIRS="$deps/share:/usr/share" \
             PYTHONPATH="$deps/lib/python3/dist-packages" PYTHONNOUSERSITE=1 PYTHONDONTWRITEBYTECODE=1 \
             LD_LIBRARY_PATH="$lib" GI_TYPELIB_PATH="$lib/girepository-1.0" GSETTINGS_BACKEND=memory \
-            BURNSTRIP_TEST_XVFB=1 xvfb-run -a /usr/bin/python3 - <<'PY'
+            AI_USAGE_TRACKER_TEST_XVFB=1 xvfb-run -a /usr/bin/python3 - <<'PY'
           import sys
           import unittest
           from collections import Counter

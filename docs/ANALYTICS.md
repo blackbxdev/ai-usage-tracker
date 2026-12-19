@@ -1,6 +1,6 @@
 # Read your Analytics charts
 
-Choose **Open Analytics** in the panel menu of the 1.4 development build.
+Choose **Open Analytics** in the panel menu.
 These native GTK screenshots use synthetic readings in memory, not a live account or the short history you get when starting the demo.
 
 ## Overview
@@ -11,15 +11,15 @@ Choose **Refresh Now** in the panel menu to retry.
 
 ![Overview showing one day of account spending, estimated runway and both Codex reset countdowns](../assets/showcase/analytics-overview.png)
 
-The [range selector](../burnstrip/ui/analytics.py) applies across tabs: **Last hour**, **Last 6 hours**, **Last 24 hours** (default), **Last 7 days** or **Last 30 days**.
-Hover over a bar or point to read its value and time, or focus the [chart](../burnstrip/ui/chart.py) and use **←** and **→**.
+The [range selector](../ai_usage_tracker/ui/analytics.py) applies across tabs: **Last hour**, **Last 6 hours**, **Last 24 hours** (default), **Last 7 days** or **Last 30 days**.
+Hover over a bar or point to read its value and time, or focus the [chart](../ai_usage_tracker/ui/chart.py) and use **←** and **→**.
 **Home** and **End** select the first and last bar or point on the chart.
 When a Codex forecast appears, **End** selects the forecast endpoint rather than the last observed reading.
 Under **Settings → General**, choose **Time zone** and **Clock** (`system`, `12h` or `24h`).
-The [display settings](../burnstrip/readings.py) change how you see times, such as `Dec 18 Fri 3:30 PM` or `Dec 18 Fri 15:30`, without changing stored timestamps.
+The [display settings](../ai_usage_tracker/readings.py) change how you see times, such as `Dec 18 Fri 3:30 PM` or `Dec 18 Fri 15:30`, without changing stored timestamps.
 
 **Coverage** counts the time between comparable readings as a share of the selected past range.
-Burnstrip keeps the latest sample in each 15-minute interval and uses its actual timestamp.
+AI Usage Tracker keeps the latest sample in each 15-minute interval and uses its actual timestamp.
 A single reading covers no elapsed time.
 Missing intervals and breaks reduce coverage, even if the latest reading is fresh.
 See [local history and cache compatibility](../SECURITY.md#what-stays-on-your-computer) for retention and deletion.
@@ -32,13 +32,13 @@ See [local history and cache compatibility](../SECURITY.md#what-stays-on-your-co
 - **Balance** shows the account balance in dollars at each reading.
 - **Burn** shows the interval rate in dollars per hour, unlike the menu's dollars per minute.
 
-When the chart is crowded, Burnstrip [groups adjacent spending intervals](../burnstrip/ui/chart_plot.py) without crossing gaps.
+When the chart is crowded, AI Usage Tracker [groups adjacent spending intervals](../ai_usage_tracker/ui/chart_plot.py) without crossing gaps.
 Hovering or using the arrow keys shows the total for each bar, not the individual amounts within it.
 
 Observed spend excludes gaps and intervals crossing a detected top-up or credit adjustment.
-Burnstrip never spreads that missing spend across the chart.
+AI Usage Tracker never spreads that missing spend across the chart.
 Average burn divides observed spend by covered hours; peak burn is the highest interval rate.
-The [comparison](../burnstrip/analytics/metrics.py) requires at least 90% coverage in both the selected range and the immediately preceding range of equal length.
+The [comparison](../ai_usage_tracker/analytics/metrics.py) requires at least 90% coverage in both the selected range and the immediately preceding range of equal length.
 There is no prior comparison for 30 days or percentage change from a zero baseline.
 
 **Current key** shows provider totals and limits separately from account history.
@@ -57,17 +57,17 @@ A credit adjustment starts a new period.
 Choose **Session** (5 hours) or **Weekly** (7 days) to see the percentage remaining on a 0–100% scale.
 A rise in allowance, a detected reset or missing data breaks the line.
 **Banked reset credits** count available resets, not dollars or scheduled reset times.
-Zero means none remain; unavailable means Burnstrip has no valid current count.
+Zero means none remain; unavailable means AI Usage Tracker has no valid current count.
 
 **Sustainable / h** divides the remaining percentage points by the hours until the scheduled reset.
 In this example, 46% left with two hours to go allows 23 points per hour.
 The observed pace was 18 points per hour, so the dashed line estimates 10% left just before reset.
 
-The [forecast](../burnstrip/analytics/metrics.py) needs an identified account, a valid future reset and a reading no more than 15 minutes old.
+The [forecast](../ai_usage_tracker/analytics/metrics.py) needs an identified account, a valid future reset and a reading no more than 15 minutes old.
 It needs at least five consecutive readings under the same reset, with at least three decreases totaling at least three percentage points.
 They must span at least one hour for Session or one day for Weekly.
 After a reset or interruption, the sustainable rate can return before enough history exists to forecast.
 The dashed line stops at zero, the reset or the length of the observed run, whichever comes first.
 It can extend beyond the selected history but never counts toward coverage.
 
-Last verified: 2026-12-18 at `e9a24c9`.
+Last verified: 2026-12-19 at `2.0.0` (source).

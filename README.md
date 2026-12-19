@@ -1,6 +1,6 @@
-<img src="assets/burnstrip.png" alt="Burnstrip flame and two amber strips" width="88" height="88" align="right">
+<img src="assets/ai-usage-tracker.png" alt="AI Usage Tracker usage gauge" width="88" height="88" align="right">
 
-# Burnstrip
+# AI Usage Tracker
 
 See your OpenRouter balance and remaining Codex allowance in the Linux panel without opening a dashboard.
 Open the menu to check spending per minute, usage totals and reset times.
@@ -9,13 +9,13 @@ Open the menu to check spending per minute, usage totals and reset times.
 [![Python 3.12+](assets/badges/python.svg)](#prerequisites)
 [![GTK 3](assets/badges/gtk.svg)](#prerequisites)
 [![PolyForm Shield 1.0.0](assets/badges/shield.svg)](LICENSE)
-[![Offline CI runs](assets/badges/ci.svg)](https://github.com/blackbxdev/burnstrip/actions/workflows/offline.yml)
+[![Offline CI runs](assets/badges/ci.svg)](https://github.com/blackbxdev/ai-usage-tracker/actions/workflows/offline.yml)
 
 <img src="assets/showcase/panel-v1.png" width="302" alt="OpenRouter balance of $42.75 and 74% of the weekly Codex allowance remaining">
 
-The panel, menu and settings examples show v1.0 with sample data.
+The panel, menu and settings examples use sample data from an earlier interface.
 The menu example omits local usage totals.
-[Try the offline demo](#quickstart-try-the-offline-demo) or [install v1.0.0](#install-update-or-uninstall).
+[Try the offline demo](#quickstart-try-the-offline-demo) or [install from main](#install-update-or-uninstall).
 
 | Open the panel menu | Choose what to monitor |
 | :---: | :---: |
@@ -23,25 +23,20 @@ The menu example omits local usage totals.
 
 ## Quickstart: try the offline demo
 
-Testing the [Analytics preview](docs/ANALYTICS.md) from this development tree?
-Run `python3 -m burnstrip --demo` here and select **Open Analytics** to explore the sample readings in memory.
-Provider links are disabled in demo Analytics.
-
-These instructions target [v1.0.0](https://github.com/blackbxdev/burnstrip/tree/v1.0.0).
 Use `main` for stable updates and [contribute](CONTRIBUTING.md) through the default branch, `develop`.
 Once you have the [demo prerequisites](#prerequisites), clone the repository and run:
 
 ```sh
-git clone --branch v1.0.0 https://github.com/blackbxdev/burnstrip.git
-cd burnstrip
-python3 -m burnstrip --demo
+git clone --branch main https://github.com/blackbxdev/ai-usage-tracker.git
+cd ai-usage-tracker
+python3 -m ai_usage_tracker --demo
 ```
 
 The demo opens a window with sample readings, not a live panel indicator.
 In **Settings → Providers → Codex**, switch from weekly to session and save.
 The sample allowance changes from 74% to 38%.
 Quit to discard changes.
-No provider account, API key or service installation is needed ([demo data](burnstrip/demo.py)).
+No provider account, API key or service installation is needed ([demo data](ai_usage_tracker/demo.py)).
 
 ### Prerequisites
 
@@ -58,70 +53,69 @@ For the panel, notifications and keyring, the corresponding packages are `gir1.2
 
 ## Connect a provider
 
-Quit the demo and run `python3 -m burnstrip` from the checkout, or [install the launcher](#install-update-or-uninstall) first.
+Quit the demo and run `python3 -m ai_usage_tracker` from the checkout, or [install the launcher](#install-update-or-uninstall) first.
 Normal mode uses the panel, not the demo window, and allows one instance per cache directory.
 Both providers are off on first launch.
-Enable either one in **Welcome to Burnstrip**, or leave both off and use **Open Settings → Providers** later.
+Enable either one in **Welcome to AI Usage Tracker**, or leave both off and use **Open Settings → Providers** later.
 **Test connection** runs a real, one-time provider check; **Save** starts regular checks for enabled providers.
 
 ### OpenRouter
 
-Choose **keyring** and enter a key in **New key for keyring**, or choose **environment** if `OPENROUTER_API_KEY` is already available to the process starting Burnstrip.
+Choose **keyring** and enter a key in **New key for keyring**, or choose **environment** if `OPENROUTER_API_KEY` is already available to the process starting AI Usage Tracker.
 The launcher uses a user service, which may not inherit your terminal environment.
 Never paste the key into a settings file or a bug report.
 
-The [OpenRouter adapter](burnstrip/providers/openrouter.py) reads credits and key usage every 30 seconds by default.
+The [OpenRouter adapter](ai_usage_tracker/providers/openrouter.py) reads credits and key usage every 30 seconds by default.
 The strip shows the balance, not the key limit.
-In 1.2 the compact menu shows the latest spending rate after two comparable readings.
+The compact menu shows the latest spending rate after two comparable readings.
 The local daily total starts at the baseline time shown in the menu, not necessarily midnight.
 The optional workspace ID selects the **Daily Activity** link, not a filter on the balance.
 
 ### Codex
 
-Sign in through the Codex CLI and make sure `codex` is on Burnstrip's `PATH`.
-The [adapter](burnstrip/providers/codex.py) asks the CLI app-server for rate limits every 10 minutes by default.
+Sign in through the Codex CLI and make sure `codex` is on AI Usage Tracker's `PATH`.
+The [adapter](ai_usage_tracker/providers/codex.py) asks the CLI app-server for rate limits every 10 minutes by default.
 Choose **weekly** (7 days) or **session** (5 hours) for the percentage **remaining**.
 If the CLI omits the selected window, try the other metric.
 Optional credit counts are not dollars.
 With **Show credits** on, the Codex menu shows banked reset credits separately from scheduled resets.
 Analytics → **Overview** and **Codex** show the current count even if hidden in the menu.
-Zero means none remain. A missing or invalid count or a failed refresh shows as unavailable in Analytics and removes the menu count. Burnstrip never saves this count to history.
-In v1.0.0, **Show models** does not add model availability to the menu.
+Zero means none remain. A missing or invalid count or a failed refresh shows as unavailable in Analytics and removes the menu count. AI Usage Tracker never saves this count to history.
 
 ### Alerts and settings
 
-The [defaults](burnstrip/config.py) highlight a current spending rate of $1/minute or more and warn at 20% and 5% Codex allowance remaining.
+The [defaults](ai_usage_tracker/config.py) highlight a current spending rate of $1/minute or more and warn at 20% and 5% Codex allowance remaining.
 The strip shows one Codex window, but alerts cover both recognized windows when available.
 Adjust thresholds and cooldowns under **Providers**, or mute notifications under **Notifications**.
 After three consecutive failures, the affected reading shows `!` by default.
 Check the provider settings and choose **Refresh Now** to retry.
 
-Settings normally live in `~/.config/burnstrip/config.json`.
+Settings normally live in `~/.config/ai-usage-tracker/config.json`.
 Migration from OpenRouter Lens is optional.
 Choose **Import Lens settings and usage** during setup or under **General**, review the draft, then save to import missing usage baselines.
 See [Security and privacy](SECURITY.md) for file locations and what stays on disk.
 
 ### Local Analytics
 
-In the 1.4 development tree, choose **Open Analytics** in the panel menu.
+Choose **Open Analytics** in the panel menu.
 Start on **Overview** to check your balance, spending, estimated runway and both Codex allowances.
 Choose the last hour, 6 hours, 24 hours (default), 7 days or 30 days.
 Hover over a chart or focus it and use **←** and **→** to inspect readings.
 Check coverage before comparing totals: gaps do not mean zero usage.
-The [history](burnstrip/analytics/__init__.py) uses accepted polls, not connection tests, and needs no extra requests.
+The [history](ai_usage_tracker/analytics/__init__.py) uses accepted polls, not connection tests, and needs no extra requests.
 See [OpenRouter and Codex examples](docs/ANALYTICS.md) for chart units, reset times and when forecasts appear.
 
 ![Analytics preview with synthetic data: $56.98 balance, $8.63 observed spend and 46% session allowance left](assets/showcase/analytics-overview.png)
 
-### Update checks in the 1.3.2 candidate
+### Update checks
 
-In normal mode, Burnstrip checks GitHub for stable releases every 24 hours by default, even with both providers off.
+In normal mode, AI Usage Tracker checks GitHub for stable releases every 24 hours by default, even with both providers off.
 The checkout shows formatted release notes and [manual upgrade instructions](docs/UPDATES.md).
 For **Update & Restart**, [opt into managed updates](docs/UPDATES.md#managed-updates) from a verified checkout.
-The candidate supports [keyless verification](docs/UPDATES.md#keyless-opt-in) with pinned Cosign on Linux x86-64. Existing Ed25519 users keep their pin until they explicitly migrate.
+[Keyless verification](docs/UPDATES.md#keyless-opt-in) uses pinned Cosign on Linux x86-64.
 To opt out, clear **Open Settings → Updates → Check automatically** and click **Save**.
 Muting notifications does not stop checks, and **Check Now** still works with automatic checks off.
-Burnstrip saves the latest release notes, check times and notification choices in [local update state](SECURITY.md#what-stays-on-your-computer) (`updates.json`).
+AI Usage Tracker saves the latest release notes, check times and notification choices in [local update state](SECURITY.md#what-stays-on-your-computer) (`updates.json`).
 The demo skips update checks and writes no update state.
 
 ### Customize provider icons
@@ -130,36 +124,37 @@ The demo skips update checks and writes no update state.
 
 Open **Settings → Appearance → Provider icons** and click **Choose PNG…** next to OpenRouter or Codex.
 Select a local, still PNG up to 1 MiB and 1024 × 1024 pixels, check the preview, then click **Save**.
-Keep the file in place: Burnstrip saves its path, not a copy.
+Keep the file in place: AI Usage Tracker saves its path, not a copy.
 Turn on **Show icons** to see the icons in the panel.
 
-To set local defaults without using the picker, place `openrouter.png` or `codex.png` in `~/.config/burnstrip/icons/` (or `$XDG_CONFIG_HOME/burnstrip/icons/` if configured).
+To set local defaults without using the picker, place `openrouter.png` or `codex.png` in `~/.config/ai-usage-tracker/icons/` (or `$XDG_CONFIG_HOME/ai-usage-tracker/icons/` if configured).
 **Reset** followed by **Save** clears that provider's custom path without deleting any files.
-Burnstrip then uses the [local default or bundled provider favicon](docs/BRANDING.md#provider-icon-defaults).
+AI Usage Tracker then uses the [local default or bundled provider favicon](docs/BRANDING.md#provider-icon-defaults).
 
 ## Install, update or uninstall
 
+**Switching from Burnstrip?** Follow the [one-time manual switch](docs/UPDATES.md#one-time-switch-from-burnstrip) before launching the new app.
+
 The [installer](install.sh) uses your existing checkout and does not install dependencies.
-For an existing checkout launcher, **before quitting or reinstalling**, run the [managed migration preflight](docs/UPDATES.md#managed-updates) from a separate verified release checkout. It checks supported local Codex and Ayatana drop-ins without changing the running service. Skip this step if staying on manual updates.
 Check the [panel and launcher prerequisites](#prerequisites) and run it as your desktop user, without `sudo`.
-If you already cloned v1.0.0 for the demo, quit Burnstrip and run only `./install.sh` from that checkout.
-For a fresh **v1.0.0** install:
+If you cloned `main` for the demo, quit and run `./install.sh` from that checkout.
+For a fresh installation of AI Usage Tracker 2.0.0 once it is on `main`:
 
 ```sh
-git clone --branch v1.0.0 https://github.com/blackbxdev/burnstrip.git burnstrip-1.0.0
-cd burnstrip-1.0.0
-./install.sh
+git clone --branch main https://github.com/blackbxdev/ai-usage-tracker.git
+cd ai-usage-tracker
+./install.sh && ~/.local/bin/ai-usage-tracker --version
 ```
 
-Keep the checkout in place: the [user service](packaging/burnstrip.service.in) runs `python3 -m burnstrip` from that directory.
-The installer writes the [launcher](packaging/burnstrip.desktop) and service files and reloads the user manager without starting the app or enabling login startup.
-Open **Burnstrip** from the application menu, then use **Open Settings → General → Start at login** if desired.
+The installer links `~/.local/bin/ai-usage-tracker` to the checkout.
+Add `~/.local/bin` to your `PATH` to run `ai-usage-tracker --demo` from any directory.
+Use the desktop launcher instead of this checkout command for managed releases.
+Keep the checkout in place: the [user service](packaging/ai-usage-tracker.service.in) runs `python3 -m ai_usage_tracker` from that directory.
+The installer writes the [launcher](packaging/ai-usage-tracker.desktop) and service files and reloads the user manager without starting the app or enabling login startup.
+Open **AI Usage Tracker** from the application menu, then use **Open Settings → General → Start at login** if desired.
 If only terminal startup works, check that the service can find Python, its desktop dependencies and any enabled provider tools.
 
-v1.0.0 has no update checker.
-Follow the [manual upgrade steps](docs/UPDATES.md#moving-from-v10-manually) only after the target stable release is published.
-To stay on v1.0.0, skip the following update commands.
-To move to the latest `main`, choose **Quit**, run these commands from a clean checkout and reopen the launcher:
+For manual installations only, choose **Quit**, update the clean checkout and reopen the launcher:
 
 ```sh
 git fetch origin main
@@ -168,7 +163,8 @@ git pull --ff-only origin main
 ./install.sh
 ```
 
-To remove the launcher, **quit Burnstrip first**, then run `./uninstall.sh`.
+The uninstaller removes the CLI link only when it points to this checkout.
+To remove the launcher, **quit AI Usage Tracker first**, then run `./uninstall.sh`.
 The [uninstaller](uninstall.sh) disables the unit and removes it and the launcher without stopping a running process.
 It leaves the checkout, settings, usage state, cache, keyring entry and any existing Lens installation alone.
 
@@ -180,14 +176,14 @@ Report ordinary bugs with synthetic steps and [report sensitive issues privately
 
 ## License
 
-Burnstrip is source-available under [PolyForm Shield 1.0.0](LICENSE), not an OSI-approved open source license.
-You can use Burnstrip personally or internally at work, for example to monitor your team's spending.
-Using Burnstrip to provide a competing product or service requires separate permission, even if you offer it for free, unless a license exception applies.
-Competition includes competing with Burnstrip or with products the licensor or its affiliates provide using Burnstrip.
+AI Usage Tracker is source-available under [PolyForm Shield 1.0.0](LICENSE), not an OSI-approved open source license.
+You can use AI Usage Tracker personally or internally at work, for example to monitor your team's spending.
+Using AI Usage Tracker to provide a competing product or service requires separate permission, even if you offer it for free, unless a license exception applies.
+Competition includes competing with AI Usage Tracker or with products the licensor or its affiliates provide using AI Usage Tracker.
 See [LICENSE](LICENSE) for the full terms, including notice requirements and exceptions for new and discontinued products.
 For permission requests, use the author link in **Settings → About**.
 The bundled OpenRouter and Codex favicons belong to OpenRouter and OpenAI, respectively.
 Their inclusion does not imply endorsement or grant rights to the artwork.
 See [Artwork and credits](docs/BRANDING.md) for details.
 
-Last verified: 2026-12-18 at `e9a24c9` (Analytics preview); install examples still target `v1.0.0`.
+Last verified: 2026-12-19 at `2.0.0` (source).

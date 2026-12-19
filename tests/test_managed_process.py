@@ -14,10 +14,10 @@ from pathlib import Path
 from cryptography.hazmat.primitives import serialization as pem
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-from burnstrip.updates.helper import seal
-from burnstrip.updates.transaction_store import Switch, locked
-from burnstrip.updates.verification import ReleaseBundle, verify_and_stage
-from burnstrip.version import VERSION
+from ai_usage_tracker.updates.helper import seal
+from ai_usage_tracker.updates.transaction_store import Switch, locked
+from ai_usage_tracker.updates.verification import ReleaseBundle, verify_and_stage
+from ai_usage_tracker.version import VERSION
 
 OLD = 'v' + VERSION
 NEW = 'v9.0.0'
@@ -29,28 +29,28 @@ class ManagedProcess(unittest.TestCase):
     def setUp(self):
         self.home = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.repo = self.home / 'synthetic'
-        self.root = self.home / '.local/share/burnstrip-managed'
+        self.root = self.home / '.local/share/ai-usage-tracker-managed'
         self.assets = self.home / 'assets'
-        self.unit = self.home / 'config/systemd/user/burnstrip.service'
+        self.unit = self.home / 'config/systemd/user/ai-usage-tracker.service'
         self.repo.mkdir()
         self.env = {k: os.environ[k] for k in ('DISPLAY', 'XAUTHORITY', 'GI_TYPELIB_PATH', 'PYTHONPATH',
                     'LD_LIBRARY_PATH', 'XDG_DATA_DIRS', 'GSETTINGS_BACKEND') if k in os.environ}
         self.env.update(PATH='/usr/bin:/bin', HOME=str(self.home), TMPDIR=str(self.home),
                         GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_GLOBAL='/dev/null',
                         GIT_CONFIG_COUNT='1', GIT_CONFIG_KEY_0='remote.origin.url',
-                        GIT_CONFIG_VALUE_0='https://github.com/blackbxdev/burnstrip.git',
+                        GIT_CONFIG_VALUE_0='https://github.com/blackbxdev/ai-usage-tracker.git',
                         FAKE_MANAGER=str(FIXTURES / 'user_manager_command.py'), MANAGER_SOCKET=secrets.token_hex())
         for kind in ('config', 'state', 'cache', 'data', 'runtime'):
             location = self.home / kind
             location.mkdir(0o700)
             self.env['XDG_RUNTIME_DIR' if kind == 'runtime' else f'XDG_{kind.upper()}_HOME'] = str(location)
-        for path in (*Path('burnstrip').rglob('*.py'), *Path('assets/providers').glob('*.png'),
-                     Path('assets/burnstrip.png'), Path('install.sh'), *Path('packaging').glob('*')):
+        for path in (*Path('ai_usage_tracker').rglob('*.py'), *Path('assets/providers').glob('*.png'),
+                     Path('assets/ai-usage-tracker.png'), Path('install.sh'), Path('ai-usage-tracker'), *Path('packaging').glob('*')):
             if path.is_file():
                 dest = self.repo / path
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(path, dest)
-        shutil.copyfile(FIXTURES / 'managed_runtime.py', self.repo / 'burnstrip/__init__.py')
+        shutil.copyfile(FIXTURES / 'managed_runtime.py', self.repo / 'ai_usage_tracker/__init__.py')
         self.call(['git', 'init', '-q', '--template='])
         self.secret = self.home / 'throwaway.pem'
         key = Ed25519PrivateKey.generate()
@@ -60,7 +60,7 @@ class ManagedProcess(unittest.TestCase):
         self.secret.chmod(0o600)
         self.call(['bash', 'install.sh', '--stage', str(self.home)])
         self.before_migration()
-        self.call([*PY, 'burnstrip.updates.manage', 'migrate', '--trusted-public-hex', self.pin.hex()])
+        self.call([*PY, 'ai_usage_tracker.updates.manage', 'migrate', '--trusted-public-hex', self.pin.hex()])
         self.assertEqual((self.root / 'pin').read_bytes(), self.pin)
         self.env['TEST_DESKTOP'] = '1'
         self.log = self.enterContext((self.home / 'stderr').open('wb'))
@@ -71,10 +71,10 @@ class ManagedProcess(unittest.TestCase):
 
     def before_migration(self):
         self.env['FAKE_STATE'] = 'active'
-        preview = self.call([*PY, 'burnstrip.updates.manage', 'preflight'])
+        preview = self.call([*PY, 'ai_usage_tracker.updates.manage', 'preflight'])
         self.assertIn(b'not verified', preview)
         self.env.pop('FAKE_STATE')
-        self.call([*PY, 'burnstrip.updates.manage', 'migrate', '--trusted-public-hex', self.pin.hex()], success=False)
+        self.call([*PY, 'ai_usage_tracker.updates.manage', 'migrate', '--trusted-public-hex', self.pin.hex()], success=False)
         self.assertFalse(self.root.exists())
         self.commit(OLD)
 
@@ -91,17 +91,17 @@ class ManagedProcess(unittest.TestCase):
         self.call(['git', 'tag', tag])
 
     def sign(self, broken=False):
-        (self.repo / 'burnstrip/version.py').write_text("VERSION = '9.0.0'\n")
+        (self.repo / 'ai_usage_tracker/version.py').write_text("VERSION = '9.0.0'\n")
         if broken:
-            (self.repo / 'burnstrip/updates/helper.py').write_text(
+            (self.repo / 'ai_usage_tracker/updates/helper.py').write_text(
                 "from pathlib import Path\n(Path.home() / 'broken-import').touch()\n"
                 "raise ImportError('broken release')\n")
         self.commit(NEW)
-        self.signer = [*PY, 'burnstrip.updates.release', NEW, self.secret]
+        self.signer = [*PY, 'ai_usage_tracker.updates.release', NEW, self.secret]
         self.assertEqual(self.call([*self.signer, self.assets]), self.pin.hex().encode())
 
     def stage(self):
-        tar = self.assets / f'burnstrip-{NEW}.tar'
+        tar = self.assets / f'ai-usage-tracker-{NEW}.tar'
         manifest = Path(str(tar) + '.json').read_bytes()
         self.assertEqual(json.loads(manifest)['sha256'], hashlib.sha256(tar.read_bytes()).hexdigest())
         with tar.open('rb') as stream:
@@ -109,15 +109,15 @@ class ManagedProcess(unittest.TestCase):
             return verify_and_stage(NEW, bundle, self.root / 'releases', pin=self.pin).directory
 
     def test_staged_analytics_imports(self) -> None:
-        fixture = self.repo / 'burnstrip/analytics/stage_fixture.py'
+        fixture = self.repo / 'ai_usage_tracker/analytics/stage_fixture.py'
         fixture.write_text('from ..timestamps import format_timestamp\n')
         modules = [path.relative_to(self.repo) for folder in ('analytics', 'ui')
-                   for path in (self.repo / 'burnstrip' / folder).rglob('*.py')]
-        modules.append(Path('burnstrip/timestamps.py'))
+                   for path in (self.repo / 'ai_usage_tracker' / folder).rglob('*.py')]
+        modules.append(Path('ai_usage_tracker/timestamps.py'))
         self.sign()
         stage = self.stage()
         probe = (
-            'from burnstrip.ui.analytics import AnalyticsWindow\n'
+            'from ai_usage_tracker.ui.analytics import AnalyticsWindow\n'
             'from importlib import import_module\n'
             'from pathlib import Path\n'
             'import sys\n'
@@ -134,14 +134,14 @@ class ManagedProcess(unittest.TestCase):
         self.call([*self.signer, again])
         for path in self.assets.iterdir():
             self.assertEqual(path.read_bytes(), (again / path.name).read_bytes())
-        self.assertEqual((self.stage() / 'burnstrip/version.py').read_text(), "VERSION = '9.0.0'\n")
+        self.assertEqual((self.stage() / 'ai_usage_tracker/version.py').read_text(), "VERSION = '9.0.0'\n")
         (self.repo / 'dirty').touch()
         self.call([*self.signer, self.home / 'dirty-output'], success=False)
         self.commit('v9.0.1')
         self.call([*self.signer, self.home / 'wrong-head'], success=False)
 
     def test_explicit_pin_rotation(self):
-        rotate = [*PY, 'burnstrip.updates.manage', 'rotate', '--trusted-public-hex']
+        rotate = [*PY, 'ai_usage_tracker.updates.manage', 'rotate', '--trusted-public-hex']
         self.call([*rotate, '00' * 32], success=False)
         self.assertEqual((self.root / 'pin').read_bytes(), self.pin)
         replacement = Ed25519PrivateKey.generate().public_key().public_bytes(pem.Encoding.Raw, pem.PublicFormat.Raw)
@@ -215,7 +215,7 @@ class ManagedProcess(unittest.TestCase):
                 break
             with self.manager.accept()[0] as client:
                 command, action, unit = json.loads(client.recv(4096))
-                self.assertEqual((command, unit), ('/usr/bin/systemctl', 'burnstrip.service'))
+                self.assertEqual((command, unit), ('/usr/bin/systemctl', 'ai-usage-tracker.service'))
                 if action == 'stop':
                     self.stop(self.desktop)
                     self.assertIsNone(worker.poll())

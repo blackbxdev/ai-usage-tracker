@@ -18,4 +18,4 @@ Do not enable auto-merge or use merge automation.
 - [ ] Described changes to provider access, stored data or login behavior, if any.
 - [ ] Checked contribution rights and documented the origin and permissions of any new artwork.
 
-<!-- Last verified: 2026-12-16 at v1.0.0. -->
+<!-- Last verified: 2026-12-19 at `2.0.0` (source). -->

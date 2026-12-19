@@ -10,8 +10,8 @@ from unittest.mock import MagicMock, patch
 from cryptography.hazmat.primitives import serialization as pem
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-from burnstrip.updates import release, helper, download, manage
-from burnstrip.version import VERSION
+from ai_usage_tracker.updates import release, helper, download, manage
+from ai_usage_tracker.version import VERSION
 
 OLD = 'v' + VERSION
 NEW = 'v9.0.0'
@@ -23,12 +23,12 @@ class SignedPath(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
         old = self.root / 'releases' / OLD
-        (old / 'burnstrip').mkdir(parents=True)
+        (old / 'ai_usage_tracker').mkdir(parents=True)
         old.chmod(0o700)
         old.parent.chmod(0o700)
         (self.root / 'current').symlink_to('releases/' + OLD)
         for name in ('__init__', '__main__', 'version'):
-            (old / f'burnstrip/{name}.py').write_text(f"VERSION = '{VERSION}'\n")
+            (old / f'ai_usage_tracker/{name}.py').write_text(f"VERSION = '{VERSION}'\n")
         helper.seal(old)
         key = Ed25519PrivateKey.generate()
         secret = self.root / 'secret'
@@ -39,7 +39,7 @@ class SignedPath(unittest.TestCase):
         (self.root / 'pin').write_bytes(pin)
         (self.root / 'pin').chmod(0o600)
         files = {str(p.relative_to(old)): p.read_bytes() for p in old.rglob('*.py')}
-        files['burnstrip/version.py'] = b"VERSION = '9.0.0'\n"
+        files['ai_usage_tracker/version.py'] = b"VERSION = '9.0.0'\n"
         data = release.archive(files)
         self.assertEqual(data, release.archive(dict(reversed(list(files.items())))))
         with patch('getpass.getpass', return_value='disposable'), patch('sys.stdout', io.StringIO()):
@@ -49,8 +49,8 @@ class SignedPath(unittest.TestCase):
         script = '''
 import sys
 from pathlib import Path
-from burnstrip.updates import helper, download
-from burnstrip.updates.transaction import Health
+from ai_usage_tracker.updates import helper, download
+from ai_usage_tracker.updates.transaction import Health
 root = Path(sys.argv[1])
 class Service(helper.UserService):
     def dependencies(self, directory): return True
@@ -99,15 +99,15 @@ print(helper.execute(root, Service(root), sys.argv[4] or None).outcome)
 
     def test_opt_in_keeps_login_and_settings(self):
         subprocess.run(['bash', 'install.sh', '--stage', str(self.root)], check=True)
-        unit = self.root / 'config/systemd/user/burnstrip.service'
-        login = unit.parent / 'graphical-session.target.wants/burnstrip.service'
+        unit = self.root / 'config/systemd/user/ai-usage-tracker.service'
+        login = unit.parent / 'graphical-session.target.wants/ai-usage-tracker.service'
         login.parent.mkdir()
         login.symlink_to(unit)
-        settings = self.root / 'config/burnstrip/config.json'
+        settings = self.root / 'config/ai-usage-tracker/config.json'
         settings.parent.mkdir()
         settings.write_text('{}')
         managed = self.root / 'managed'
-        payload = release.archive({'burnstrip/version.py': (self.root / 'current/burnstrip/version.py').read_bytes()})
+        payload = release.archive({'ai_usage_tracker/version.py': (self.root / 'current/ai_usage_tracker/version.py').read_bytes()})
         pin = (self.root / 'pin').read_bytes()
         original = unit.read_bytes()
         phases: list[tuple[bool, bool]] = []
@@ -118,18 +118,18 @@ print(helper.execute(root, Service(root), sys.argv[4] or None).outcome)
 
         with (patch.dict(os.environ, XDG_CONFIG_HOME=str(self.root / 'config'), XDG_DATA_HOME=str(self.root / 'data')),
               patch.object(manage, 'ROOT', managed), patch.object(manage, 'package', return_value=payload),
-              patch.object(manage, 'git', return_value=b'https://github.com/blackbxdev/burnstrip.git'),
-              patch('burnstrip.updates.dependencies.Dependencies.probe', side_effect=record_probe),
+              patch.object(manage, 'git', return_value=b'https://github.com/blackbxdev/ai-usage-tracker.git'),
+              patch('ai_usage_tracker.updates.dependencies.Dependencies.probe', side_effect=record_probe),
               patch.object(manage, 'ctl', side_effect=[str(unit), 'inactive', ''] * 2 + ['', ''])):
             manage.manage('migrate', pin.hex())
             self.assertEqual(phases, [(False, False), (True, True)])
         self.assertEqual((managed / 'pin').read_bytes(), pin)
         self.assertIn('Type=notify', login.read_text())
         self.assertIn(f'WorkingDirectory={managed}/bootstrap\n', login.read_text())
-        self.assertIn('burnstrip.updates.helper launch', login.read_text())
+        self.assertIn('ai_usage_tracker.updates.helper launch', login.read_text())
         self.assertFalse((managed / 'bootstrap').is_symlink())
-        self.assertNotEqual((managed / 'bootstrap/burnstrip/version.py').stat().st_ino,
-                            (managed / 'current/burnstrip/version.py').stat().st_ino)
+        self.assertNotEqual((managed / 'bootstrap/ai_usage_tracker/version.py').stat().st_ino,
+                            (managed / 'current/ai_usage_tracker/version.py').stat().st_ino)
         self.assertEqual(settings.read_text(), '{}')
 
 
@@ -145,9 +145,9 @@ class Transport(unittest.TestCase):
         asset.length = 0
         asset.read1.side_effect = [b'abc', b'']
         with patch.object(download, 'HTTPSConnection', side_effect=[first, second]):
-            self.assertEqual(download.fetch('burnstrip-v2.0.0.tar', 3), b'abc')
+            self.assertEqual(download.fetch('ai-usage-tracker-v2.0.0.tar', 3), b'abc')
         second.request.assert_called_once_with('GET', '/github-production-release-asset/1/a?x=1',
-                                               headers={'User-Agent': 'Burnstrip'})
+                                               headers={'User-Agent': 'AI Usage Tracker'})
 
     def test_invalid_redirect(self):
         with patch.object(download, 'HTTPSConnection') as connection:
@@ -155,5 +155,5 @@ class Transport(unittest.TestCase):
             redirect.status = 302
             redirect.getheader.return_value = 'https://release-assets.githubusercontent.com@invalid.example/a'
             with self.assertRaises(ValueError):
-                download.fetch('burnstrip-v2.0.0.tar', 3)
+                download.fetch('ai-usage-tracker-v2.0.0.tar', 3)
             self.assertEqual(connection.call_count, 1)

@@ -5,13 +5,13 @@ from tempfile import TemporaryDirectory
 from unittest import TestCase, skipUnless
 from unittest.mock import Mock, patch
 
-from burnstrip import config, paths
-from burnstrip.monitoring import Window
-from burnstrip.providers.codex import CodexProvider
-from burnstrip.providers.openrouter import OpenRouterProvider
-from burnstrip.registry import Registry
-from burnstrip.scheduler import Complete, Scheduler, Work
-from burnstrip.readings import Readings
+from ai_usage_tracker import config, paths
+from ai_usage_tracker.monitoring import Window
+from ai_usage_tracker.providers.codex import CodexProvider
+from ai_usage_tracker.providers.openrouter import OpenRouterProvider
+from ai_usage_tracker.registry import Registry
+from ai_usage_tracker.scheduler import Complete, Scheduler, Work
+from ai_usage_tracker.readings import Readings
 
 
 class Isolated(TestCase):
@@ -34,7 +34,7 @@ class AcceptedTests(Isolated):
         for account, used in [('fixture-A', 99), ('fixture-B', 99), ('fixture-C', 10)]:
             result = {'accountId': account, 'rateLimits': {
                 'primary': {'windowDurationMins': 10080, 'usedPercent': used}}}
-            with patch('burnstrip.providers.codex.read_limits', return_value=result):
+            with patch('ai_usage_tracker.providers.codex.read_limits', return_value=result):
                 sample = CodexProvider().poll(self.codex)
             readings.accept(sample, self.data)
             counts.append(len(self.sent))
@@ -47,7 +47,7 @@ class AcceptedTests(Isolated):
         limits = {'primary': {'windowDurationMins': 10080, 'usedPercent': 99}}
         for identity in ({}, {'accountId': None}, {'accountId': ' '}, {'accountId': 7},
                          {'accountId': '0123456789abcdef'}, {'accountId': '0123456789abcdef'}):
-            with patch('burnstrip.providers.codex.read_limits', return_value={'rateLimits': limits, **identity}):
+            with patch('ai_usage_tracker.providers.codex.read_limits', return_value={'rateLimits': limits, **identity}):
                 sample = CodexProvider().poll(self.codex)
             self.assertNotEqual(sample.quota.scope, '0123456789abcdef')
             Readings(self.sent.append).accept(sample, self.data)
@@ -57,7 +57,7 @@ class AcceptedTests(Isolated):
     def test_typed_quota_and_local_reset(self) -> None:
         limits = {'primary': {'windowDurationMins': 10080, 'usedPercent': 97, 'resetsAt': 1704067200},
                   'secondary': {'windowDurationMins': 300, 'usedPercent': 12}}
-        with patch('burnstrip.providers.codex.read_limits', return_value={'rateLimits': limits}):
+        with patch('ai_usage_tracker.providers.codex.read_limits', return_value={'rateLimits': limits}):
             sample = CodexProvider().poll(self.codex)
         self.assertEqual(sample.quota.windows, (Window(604800, 3), Window(18000, 88)))
         result = Readings(self.sent.append).accept(sample, self.data)
@@ -73,7 +73,7 @@ class AcceptedTests(Isolated):
         scheduler.configure(self.data)
         scheduler.tick()
         work, late = queue.pop()
-        with patch('burnstrip.providers.openrouter._read', side_effect=[
+        with patch('ai_usage_tracker.providers.openrouter._read', side_effect=[
                 {'total_usage': '1', 'total_credits': '10'}, {'usage': '1'}]):
             sample = work()
         self.assertIsNotNone(sample)
@@ -89,7 +89,7 @@ class AcceptedTests(Isolated):
 
     def test_burn_rollover_and_restart(self) -> None:
         readings = Readings(self.sent.append)
-        with patch('burnstrip.providers.openrouter._read', side_effect=[
+        with patch('ai_usage_tracker.providers.openrouter._read', side_effect=[
                 {'total_usage': '10', 'total_credits': '100'}, {'usage': '3'}]):
             sample = OpenRouterProvider(lambda _: 'fixture', clock=lambda: 1704092370).poll(self.router)
         readings.accept(sample, self.data)
@@ -120,17 +120,17 @@ class AcceptedTests(Isolated):
         self.assertFalse(scheduler.views(show_disconnected=False))
 
 
-@skipUnless(os.environ.get('BURNSTRIP_TEST_XVFB') == '1', 'Requires isolated Xvfb')
+@skipUnless(os.environ.get('AI_USAGE_TRACKER_TEST_XVFB') == '1', 'Requires isolated Xvfb')
 class TrayTests(Isolated):
     def setUp(self) -> None:
         super().setUp()
-        from burnstrip import desktop
+        from ai_usage_tracker import desktop
         self.desktop = desktop
         self.backend = Mock()
         self.supplier = self.enterContext(patch.object(desktop, 'get_key', return_value='fixture'))
-        self.read = self.enterContext(patch('burnstrip.providers.openrouter._read', side_effect=[
+        self.read = self.enterContext(patch('ai_usage_tracker.providers.openrouter._read', side_effect=[
             {'total_usage': '1', 'total_credits': '10'}, {'usage': '1'}]))
-        self.limits = self.enterContext(patch('burnstrip.providers.codex.read_limits', return_value={
+        self.limits = self.enterContext(patch('ai_usage_tracker.providers.codex.read_limits', return_value={
             'rateLimits': {'primary': {'windowDurationMins': 10080, 'usedPercent': 99}}}))
         self.login = self.enterContext(patch.object(desktop, 'set_login'))
         self.runtime = desktop.Desktop(backend=self.backend, deliver=self.sent.append)
@@ -171,7 +171,7 @@ class TrayTests(Isolated):
 
     def test_same_config_save_invalidates_inflight_result(self) -> None:
         self.codex['enabled'] = False
-        with patch.object(self.runtime.pool, 'submit') as submit, patch('burnstrip.app.GLib.idle_add') as post:
+        with patch.object(self.runtime.pool, 'submit') as submit, patch('ai_usage_tracker.app.GLib.idle_add') as post:
             self.runtime.apply(self.data)
             submit.call_args.args[0]()
             finish, sample = post.call_args.args
@@ -222,7 +222,7 @@ class TrayTests(Isolated):
             self.assertTrue(third)
 
     def test_delivery_urgency_and_timeout(self) -> None:
-        from burnstrip.notifications import Alert
+        from ai_usage_tracker.notifications import Alert
         with patch.object(self.desktop.subprocess, 'run') as run:
             self.desktop.notify(Alert('Test', 'Sample', critical=True))
             self.assertIn('--urgency=critical', run.call_args.args[0])

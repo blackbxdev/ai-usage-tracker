@@ -5,8 +5,8 @@ import unittest
 from itertools import groupby
 from typing import TYPE_CHECKING, NamedTuple
 
-if TYPE_CHECKING or os.getenv('BURNSTRIP_TEST_XVFB'):
-    from burnstrip.ui.chart_plot import Series
+if TYPE_CHECKING or os.getenv('AI_USAGE_TRACKER_TEST_XVFB'):
+    from ai_usage_tracker.ui.chart_plot import Series
 
 
 class Mark(NamedTuple):
@@ -25,7 +25,7 @@ class Plot(NamedTuple):
     last_at: float | None = None
 
 
-@unittest.skipUnless(os.getenv('BURNSTRIP_TEST_XVFB'), 'requires isolated GTK')
+@unittest.skipUnless(os.getenv('AI_USAGE_TRACKER_TEST_XVFB'), 'requires isolated GTK')
 class SeriesTests(unittest.TestCase):
     def test_dense_spend_sums_only_whole_contiguous_intervals(self):
         run = tuple(Mark(i, i+1, 1) for i in range(1200))
@@ -65,17 +65,17 @@ class SeriesTests(unittest.TestCase):
         self.assertEqual(series.hit(2), 1)
 
 
-@unittest.skipUnless(os.getenv('BURNSTRIP_TEST_XVFB'), 'requires isolated GTK')
+@unittest.skipUnless(os.getenv('AI_USAGE_TRACKER_TEST_XVFB'), 'requires isolated GTK')
 class ChartTests(unittest.TestCase):
     def setUp(self):
-        from burnstrip.ui.chart import Chart, Gtk
+        from ai_usage_tracker.ui.chart import Chart, Gtk
         self.window = Gtk.OffscreenWindow()
         self.addCleanup(self.window.destroy)
         self.chart = Chart()
         self.window.add(self.chart)
 
     def show(self, plot, width=320):
-        from burnstrip.ui.chart import Gtk
+        from ai_usage_tracker.ui.chart import Gtk
         self.window.set_default_size(width, 200)
         self.chart.set_plot(plot, 'T{:g}'.format, '${:.2f}'.format)
         self.window.show_all()
@@ -84,7 +84,7 @@ class ChartTests(unittest.TestCase):
         self.assertEqual(self.window.get_pixbuf().get_width(), width)
 
     def test_hover_and_keys_share_interval_and_clear_on_refresh(self):
-        from burnstrip.ui.chart import Gdk
+        from ai_usage_tracker.ui.chart import Gdk
         self.show(Plot('spend', ((Mark(0, 900, 2), Mark(900, 1800, 3)),)))
         motion = Gdk.Event.new(Gdk.EventType.MOTION_NOTIFY)
         motion.x, motion.y = self.chart._area.translate_coordinates(self.chart, 30, 40)
@@ -112,7 +112,7 @@ class ChartTests(unittest.TestCase):
         self.assertLess(opaque(image.get_width()//2), 100)
 
     def _check_spend_columns(self) -> None:
-        from burnstrip.ui.chart import Gdk
+        from ai_usage_tracker.ui.chart import Gdk
         chart = self.chart
         series = chart._series
         assert series is not None
@@ -156,7 +156,7 @@ class ChartTests(unittest.TestCase):
         self._dense_spend(900)
 
     def _shared_column(self, width: int) -> None:
-        from burnstrip.ui.chart import Gdk, Gtk
+        from ai_usage_tracker.ui.chart import Gdk, Gtk
         chart = self.chart
         self.window.set_default_size(width, 230)
         key = Gdk.Event.new(Gdk.EventType.KEY_PRESS)

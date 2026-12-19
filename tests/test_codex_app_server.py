@@ -4,8 +4,8 @@ import unittest
 from pathlib import Path
 from time import monotonic
 
-from burnstrip.config import default_config
-from burnstrip.providers.codex import CodexError, CodexProvider
+from ai_usage_tracker.config import default_config
+from ai_usage_tracker.providers.codex import CodexError, CodexProvider
 
 
 HANDSHAKE = '''#!/usr/bin/python3 -I
@@ -14,7 +14,7 @@ from pathlib import Path
 Path(__file__).with_suffix('.pid').write_text(str(os.getpid()))
 assert sys.argv[1:] == ['app-server', '--listen', 'stdio://']
 init = json.loads(input())
-assert init['method'] == 'initialize' and init['params']['clientInfo']['name'] == 'burnstrip'
+assert init['method'] == 'initialize' and init['params']['clientInfo']['name'] == 'ai-usage-tracker'
 print(json.dumps({'id': init['id'], 'result': {'userAgent': 'fixture'}}), flush=True)
 assert json.loads(input())['method'] == 'initialized'
 read = json.loads(input())
@@ -111,7 +111,7 @@ if sys.stdin.readline():
 
     def test_parent_test_flag_is_not_forwarded(self) -> None:
         result = {'rateLimits': {'primary': self.week}}
-        self.script("assert 'BURNSTRIP_TEST_XVFB' not in os.environ\n"
+        self.script("assert 'AI_USAGE_TRACKER_TEST_XVFB' not in os.environ\n"
                     f"print(json.dumps({{'id': read['id'], 'result': {result!r}}}))")
         self.assertEqual(self.provider.poll(self.settings).strip.text, '74%')
 

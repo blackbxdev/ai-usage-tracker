@@ -1,0 +1,14 @@
+[Unit]
+Description=AI Usage Tracker usage indicator
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+WorkingDirectory=@CHECKOUT@
+ExecStart=python3 -m ai_usage_tracker
+Restart=on-failure
+RestartSec=5
+UMask=0077
+
+[Install]
+WantedBy=graphical-session.target

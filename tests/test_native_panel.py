@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from burnstrip.updates.dependencies import APP, TYPE, Dependencies
+from ai_usage_tracker.updates.dependencies import APP, TYPE, Dependencies
 
 
 def fixture_typelib(source: Path) -> bytes:
@@ -40,8 +40,8 @@ class NativePanel(unittest.TestCase):
             return subprocess.run(['/usr/bin/python3', '-EsB', '-c', '''
 import os, sys
 from pathlib import Path
-from burnstrip.updates.dependencies import Dependencies, APP
-from burnstrip.updates.probe import load_native
+from ai_usage_tracker.updates.dependencies import Dependencies, APP
+from ai_usage_tracker.updates.probe import load_native
 assert not {'LD_LIBRARY_PATH', 'GI_TYPELIB_PATH', 'PYTHONPATH'} & os.environ.keys()
 deps = Dependencies.decode(sys.stdin.buffer.read())
 panel = load_native(deps)

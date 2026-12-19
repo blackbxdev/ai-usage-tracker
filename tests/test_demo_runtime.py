@@ -9,16 +9,16 @@ from typing import TYPE_CHECKING
 from unittest import TestCase, skipUnless
 from unittest.mock import patch
 
-from burnstrip import config, paths
-from burnstrip.contracts import Settings, Snapshot, StripValue
-from burnstrip.demo import SampleCodex, SampleOpenRouter, demo_config
+from ai_usage_tracker import config, paths
+from ai_usage_tracker.contracts import Settings, Snapshot, StripValue
+from ai_usage_tracker.demo import SampleCodex, SampleOpenRouter, demo_config
 
-XVFB = os.environ.get('BURNSTRIP_TEST_XVFB') == '1'
+XVFB = os.environ.get('AI_USAGE_TRACKER_TEST_XVFB') == '1'
 if TYPE_CHECKING or XVFB:
-    from burnstrip.__main__ import main
-    from burnstrip.app import Runtime
-    from burnstrip.ui import OnboardingDialog
-    from burnstrip.ui.preview import render
+    from ai_usage_tracker.__main__ import main
+    from ai_usage_tracker.app import Runtime
+    from ai_usage_tracker.ui import OnboardingDialog
+    from ai_usage_tracker.ui.preview import render
     from gi.repository import GLib, Gtk
 
 
@@ -103,7 +103,7 @@ class RuntimeTests(TestCase):
                 return False
 
             self.drive(runtime, step)
-            with patch.object(sys, 'argv', ['burnstrip', '--demo']), patch('burnstrip.app.Runtime') as factory:
+            with patch.object(sys, 'argv', ['ai-usage-tracker', '--demo']), patch('ai_usage_tracker.app.Runtime') as factory:
                 self.assertEqual(main(), 0)
                 factory.assert_called_once_with(demo=True)
                 factory.return_value.run.assert_called_once()

@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from burnstrip.updates.dependencies import APP, CODEX, PANEL, TYPE, Dependencies, UnsafeLayout
+from ai_usage_tracker.updates.dependencies import APP, CODEX, PANEL, TYPE, Dependencies, UnsafeLayout
 
 
 class DesktopPreflight(unittest.TestCase):
@@ -14,7 +14,7 @@ class DesktopPreflight(unittest.TestCase):
         self.env = {'HOME': str(self.home), 'PATH': '/usr/bin:/bin',
                     'XDG_CONFIG_HOME': str(self.home / 'config'), 'XDG_DATA_HOME': str(self.home / 'data')}
         subprocess.run(['bash', 'install.sh', '--stage', str(self.home)], env=self.env, check=True)
-        self.folder = self.home / 'config/systemd/user/burnstrip.service.d'
+        self.folder = self.home / 'config/systemd/user/ai-usage-tracker.service.d'
         self.folder.mkdir()
         self.cli = self.folder / CODEX
         self.panel = self.folder / PANEL
@@ -38,24 +38,24 @@ class DesktopPreflight(unittest.TestCase):
         result = subprocess.run(['/usr/bin/python3', '-EsB', '-c', '''
 import runpy, subprocess
 from pathlib import Path
-from burnstrip.updates import helper, release
-unit = Path.home() / 'config/systemd/user/burnstrip.service'
+from ai_usage_tracker.updates import helper, release
+unit = Path.home() / 'config/systemd/user/ai-usage-tracker.service'
 def show(command, flag, field, *rest):
     assert command == 'show'
     return {'FragmentPath': str(unit), 'DropInPaths': ' '.join(map(str, sorted(unit.with_suffix('.service.d').iterdir())))}[field]
 helper.ctl = show
-release.git = lambda *args: b'https://github.com/blackbxdev/burnstrip.git'
+release.git = lambda *args: b'https://github.com/blackbxdev/ai-usage-tracker.git'
 def probe(command, **kw):
-    assert command[-1] == 'burnstrip.updates.probe' and len(__import__('sys').argv) == 2
+    assert command[-1] == 'ai_usage_tracker.updates.probe' and len(__import__('sys').argv) == 2
 subprocess.run = probe
-runpy.run_module('burnstrip.updates.manage', run_name='__main__')
+runpy.run_module('ai_usage_tracker.updates.manage', run_name='__main__')
 ''', 'preflight', *args], env=self.env, capture_output=True, text=True, timeout=10)
         text = result.stdout + result.stderr
         self.assertEqual(result.returncode, 2 if args else 0, text)
         self.assertNotIn(str(self.home), text)
         self.assertNotIn('private-marker', text)
         self.assertEqual(before, [(p.stat().st_mode, p.read_bytes()) for p in (self.cli, self.panel)])
-        self.assertFalse((self.home / '.local/share/burnstrip-managed').exists())
+        self.assertFalse((self.home / '.local/share/ai-usage-tracker-managed').exists())
         return text
 
     def test_writable_overrides(self) -> None:
@@ -80,11 +80,11 @@ runpy.run_module('burnstrip.updates.manage', run_name='__main__')
         self.assertIn('target', self.preview('--keyless'))
 
     def test_private_replacement(self) -> None:
-        private = self.home / '.local/burnstrip-codex/bin'
+        private = self.home / '.local/ai-usage-tracker-codex/bin'
         private.mkdir(parents=True, mode=0o700)
         (private / 'codex').write_bytes(b'not executed')
         (private / 'codex').chmod(0o700)
-        self.cli.write_text('[Service]\nEnvironment="PATH=%h/.local/burnstrip-codex/bin:/usr/bin:/bin"\n')
+        self.cli.write_text('[Service]\nEnvironment="PATH=%h/.local/ai-usage-tracker-codex/bin:/usr/bin:/bin"\n')
         self.assertIn('Release not verified', self.preview())
         self.assertEqual(self.target.stat().st_mode & 0o777, 0o775)
 

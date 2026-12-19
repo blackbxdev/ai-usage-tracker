@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-labelledby="title">
+  <title id="title">AI Usage Tracker</title>
+  <rect width="512" height="512" rx="120" fill="#14253b"/>
+  <g fill="none" stroke-linecap="round" stroke-width="46">
+    <path d="M129 383 A180 180 0 1 1 383 383" stroke="#334d68"/>
+    <path d="M129 383 A180 180 0 1 1 412 166" stroke="#50efd2"/>
+    <path d="M188 320v-43 M256 320V217 M324 320V175" stroke="#f6faff"/>
+  </g>
+</svg>

@@ -3,7 +3,7 @@ import sys
 import unittest
 from unittest.mock import Mock, patch
 
-from burnstrip.credentials import CredentialError, get_key, save_key
+from ai_usage_tracker.credentials import CredentialError, get_key, save_key
 
 
 class CredentialTests(unittest.TestCase):
@@ -32,7 +32,7 @@ class CredentialTests(unittest.TestCase):
         self.assertNotIn('untrusted-source', str(caught.exception))
         self.gi.require_version.assert_not_called()
 
-    def test_manual_save_and_lookup_use_one_burnstrip_item(self) -> None:
+    def test_manual_save_and_lookup_use_one_ai_usage_tracker_item(self) -> None:
         self.service.store_sync.return_value = True
         self.assertIsNone(save_key('manual-fixture'))
         self.service.lookup_sync.assert_not_called()
@@ -40,7 +40,7 @@ class CredentialTests(unittest.TestCase):
         schema, attributes, collection, label, item, _ = self.service.store_sync.call_args.args
         self.assertEqual(attributes, {'provider': 'openrouter'})
         self.assertIsNone(collection)
-        self.assertIn('Burnstrip', label)
+        self.assertIn('AI Usage Tracker', label)
         self.assertNotIn('manual-fixture', label)
         self.secret.Value.new.assert_called_once_with('manual-fixture', -1, 'text/plain')
         self.assertIs(item, self.secret.Value.new.return_value)

@@ -6,13 +6,13 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 from zoneinfo import available_timezones
 
-if os.environ.get('BURNSTRIP_TEST_XVFB') != '1':
+if os.environ.get('AI_USAGE_TRACKER_TEST_XVFB') != '1':
     raise unittest.SkipTest('Requires isolated Xvfb')
 
-from burnstrip.config import default_config
-from burnstrip.contracts import StripValue
-from burnstrip.ui import SettingsDialog
-from burnstrip.ui.strip import StripRenderer
+from ai_usage_tracker.config import default_config
+from ai_usage_tracker.contracts import StripValue
+from ai_usage_tracker.ui import SettingsDialog
+from ai_usage_tracker.ui.strip import StripRenderer
 from gi.repository import Gdk, GLib, Gtk
 from PIL import Image
 
@@ -115,14 +115,14 @@ class SettingsTests(unittest.TestCase):
 
         click_links(page)
         self.assertCountEqual(links, [
-            ('blackbxdev/burnstrip', 'https://github.com/blackbxdev/burnstrip', 'GitHub repository: blackbxdev/burnstrip'),
+            ('blackbxdev/ai-usage-tracker', 'https://github.com/blackbxdev/ai-usage-tracker', 'GitHub repository: blackbxdev/ai-usage-tracker'),
             ('@blackbxdev', 'https://x.com/blackbxdev', 'Author on X: @blackbxdev'),
             ('PolyForm Shield 1.0.0', 'https://polyformproject.org/licenses/shield/1.0.0',
              'License: PolyForm Shield 1.0.0'),
         ])
         self.assertIn('License', labels)
         self.assertIn('Personal and internal business use are allowed.', labels)
-        self.assertIn('Using Burnstrip to provide a competing product or service requires separate permission, '
+        self.assertIn('Using AI Usage Tracker to provide a competing product or service requires separate permission, '
                       'even if you offer it for free. See the license for exceptions.', labels)
         author = buttons['@blackbxdev']
         self.assertTrue(author.get_always_show_image())

@@ -20,7 +20,7 @@ concurrency:
 jobs:
   regression:
     if: >-
-      github.repository == 'blackbxdev/burnstrip' && github.event.repository.visibility == 'public' &&
+      github.repository == 'blackbxdev/ai-usage-tracker' && github.event.repository.visibility == 'public' &&
       github.actor == 'blackbxdev' && github.triggering_actor == 'blackbxdev' &&
       github.run_attempt == '1' && github.ref == 'refs/heads/main' && github.sha == inputs.commit
     permissions:

@@ -10,9 +10,9 @@ from contextlib import chdir
 from pathlib import Path
 from unittest.mock import patch
 
-from burnstrip import config
-from burnstrip.updates import manage, release
-from burnstrip.updates.dependencies import CODEX, PANEL, TYPE, configured
+from ai_usage_tracker import config
+from ai_usage_tracker.updates import manage, release
+from ai_usage_tracker.updates.dependencies import CODEX, PANEL, TYPE, configured
 
 
 class NativeStartup(unittest.TestCase):
@@ -22,20 +22,21 @@ class NativeStartup(unittest.TestCase):
                                      XDG_DATA_HOME=str(home / 'data'), XDG_STATE_HOME=str(home / 'state'),
                                      XDG_CACHE_HOME=str(home / 'cache')))
         self.assertTrue(os.environ['DBUS_SESSION_BUS_ADDRESS'])
-        self.assertEqual(os.environ['BURNSTRIP_TEST_XVFB'], '1')
-        self.root = home / '.local/share/burnstrip-managed'
+        self.assertEqual(os.environ['AI_USAGE_TRACKER_TEST_XVFB'], '1')
+        self.root = home / '.local/share/ai-usage-tracker-managed'
         self.enterContext(patch.object(manage, 'ROOT', self.root))
         self.types = home / '.local/share/girepository-1.0'
         self.types.mkdir(parents=True)
         self.typelib = self.types / TYPE
-        shutil.copyfile(os.environ['BURNSTRIP_TEST_AYATANA'], self.typelib)
-        self.cli = home / '.local/burnstrip-codex/bin/codex'
+        shutil.copyfile(os.environ['AI_USAGE_TRACKER_TEST_AYATANA'], self.typelib)
+        self.cli = home / '.local/ai-usage-tracker-codex/bin/codex'
         self.cli.parent.mkdir(parents=True)
         self.cli.touch(mode=0o700)
         self.checkout = home / 'checkout'
-        for name in ('burnstrip', 'assets', 'packaging'):
+        for name in ('ai_usage_tracker', 'assets', 'packaging'):
             shutil.copytree(name, self.checkout / name, ignore=shutil.ignore_patterns('__pycache__'))
         shutil.copy('install.sh', self.checkout)
+        shutil.copy('ai-usage-tracker', self.checkout)
         # -EsB ignores PYTHONPATH. Include staged Python packages in the sealed fixture.
         packages = Path(os.environ['PYTHONPATH'])
         for name in ('PIL', 'gi', 'cryptography', '_cffi_backend*.so'):
@@ -46,22 +47,22 @@ class NativeStartup(unittest.TestCase):
                     shutil.copy(path, self.checkout)
         self.enterContext(chdir(self.checkout))
         subprocess.run(['bash', 'install.sh', '--stage', str(home)], check=True)
-        self.unit = home / 'config/systemd/user/burnstrip.service'
-        self.desktop = home / 'data/applications/burnstrip.desktop'
-        self.login = self.unit.parent / 'graphical-session.target.wants/burnstrip.service'
+        self.unit = home / 'config/systemd/user/ai-usage-tracker.service'
+        self.desktop = home / 'data/applications/ai-usage-tracker.desktop'
+        self.login = self.unit.parent / 'graphical-session.target.wants/ai-usage-tracker.service'
         self.login.parent.mkdir()
         self.login.symlink_to(self.unit)
         folder = self.unit.with_suffix('.service.d')
         folder.mkdir()
         self.drops = (folder / CODEX, folder / PANEL)
-        self.drops[0].write_text('[Service]\nEnvironment=PATH=%h/.local/burnstrip-codex/bin:/usr/bin:/bin\n')
+        self.drops[0].write_text('[Service]\nEnvironment=PATH=%h/.local/ai-usage-tracker-codex/bin:/usr/bin:/bin\n')
         self.drops[1].write_text('[Service]\nEnvironment=GI_TYPELIB_PATH=%h/.local/share/girepository-1.0\n')
-        settings = home / 'config/burnstrip/config.json'
+        settings = home / 'config/ai-usage-tracker/config.json'
         prefs = config.default_config()
         prefs['general']['launch_on_login'] = True
         prefs['updates']['automatic'] = False
         config.save_config(prefs)
-        history = home / 'state/burnstrip/analytics.json'
+        history = home / 'state/ai-usage-tracker/analytics.json'
         history.parent.mkdir(parents=True)
         history.write_text('{"synthetic":true}')
         self.saved = {p: p.read_bytes() for p in (settings, history, self.unit, self.desktop, *self.drops)}
@@ -74,11 +75,11 @@ class NativeStartup(unittest.TestCase):
 
     def migrate(self) -> None:
         payload = release.archive({str(p): p.read_bytes() for p in Path('.').rglob('*') if p.is_file()})
-        origin = b'https://github.com/blackbxdev/burnstrip.git'
+        origin = b'https://github.com/blackbxdev/ai-usage-tracker.git'
         run = subprocess.run
 
         def staged_probe(command, *, env, **options):
-            self.assertEqual(command[-1], 'burnstrip.updates.probe')
+            self.assertEqual(command[-1], 'ai_usage_tracker.updates.probe')
             self.assertEqual(env, {'HOME': str(Path.home()), 'PATH': '/usr/bin:/bin'})
             # Emulate the distribution search paths, never the local override.
             return run(command, env=env | {k: self.env[k] for k in ('GI_TYPELIB_PATH', 'LD_LIBRARY_PATH')},
@@ -100,9 +101,9 @@ class NativeStartup(unittest.TestCase):
             self.assertEqual((self.root / path.name).read_bytes(), self.saved[path])
 
     def launch(self, failure: str = '') -> None:
-        command = ['/usr/bin/python3', '-EsB', '-m', 'burnstrip.updates.helper', 'launch']
+        command = ['/usr/bin/python3', '-EsB', '-m', 'ai_usage_tracker.updates.helper', 'launch']
         self.assertIn('ExecStart=' + ' '.join(command), self.unit.read_text())
-        address = f'burnstrip-test-{os.getpid()}'
+        address = f'ai-usage-tracker-test-{os.getpid()}'
         with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as channel:
             channel.bind('\0' + address)
             with subprocess.Popen(command, cwd=self.root / 'bootstrap', stderr=subprocess.PIPE,
@@ -145,7 +146,7 @@ class NativeStartup(unittest.TestCase):
         self.migrate()
         self.typelib.unlink()
         self.launch('Ayatana')
-        shutil.copyfile(os.environ['BURNSTRIP_TEST_AYATANA'], self.typelib)
+        shutil.copyfile(os.environ['AI_USAGE_TRACKER_TEST_AYATANA'], self.typelib)
         subprocess.run(['bash', 'install.sh', '--stage', str(Path.home())], check=True)
         for path in self.drops:
             shutil.copy(self.root / path.name, path)
@@ -156,7 +157,7 @@ class NativeStartup(unittest.TestCase):
         env = self.env | {'GI_TYPELIB_PATH': f"{self.types}:{self.env['GI_TYPELIB_PATH']}",
                           'PATH': f'{self.cli.parent}:/usr/bin:/bin'}
         subprocess.run(['/usr/bin/python3', '-EsB', '-c', '''
-from burnstrip.desktop import Desktop, GLib, Gtk
+from ai_usage_tracker.desktop import Desktop, GLib, Gtk
 assert Gtk.init_check()[0]
 app = Desktop()
 GLib.idle_add(app.window.destroy)

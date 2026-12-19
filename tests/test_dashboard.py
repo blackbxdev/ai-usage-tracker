@@ -4,17 +4,17 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import Mock
 
-from burnstrip.analytics import Analytics
-from burnstrip.demo import demo_config
-from burnstrip.monitoring import Quota, Window
-from burnstrip.providers.codex import CodexSnapshot
+from ai_usage_tracker.analytics import Analytics
+from ai_usage_tracker.demo import demo_config
+from ai_usage_tracker.monitoring import Quota, Window
+from ai_usage_tracker.providers.codex import CodexSnapshot
 from tests.test_analytics import NOW, STRIP, codex, router
 
 
-@unittest.skipUnless(os.getenv('BURNSTRIP_TEST_XVFB'), 'requires isolated GTK')
+@unittest.skipUnless(os.getenv('AI_USAGE_TRACKER_TEST_XVFB'), 'requires isolated GTK')
 class DashboardTests(unittest.TestCase):
     def setUp(self) -> None:
-        from burnstrip.ui.analytics import AnalyticsWindow
+        from ai_usage_tracker.ui.analytics import AnalyticsWindow
 
         self.config = demo_config()
         self.history = Analytics(demo=True, clock=lambda: NOW)

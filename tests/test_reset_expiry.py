@@ -2,15 +2,15 @@ import os
 import unittest
 from unittest.mock import Mock, patch
 
-from burnstrip.monitoring import Quota, Window
-from burnstrip.providers.codex import CodexSnapshot
+from ai_usage_tracker.monitoring import Quota, Window
+from ai_usage_tracker.providers.codex import CodexSnapshot
 from tests.test_analytics import NOW, STRIP, router
 
 
-@unittest.skipUnless(os.getenv('BURNSTRIP_TEST_XVFB'), 'requires isolated GTK')
+@unittest.skipUnless(os.getenv('AI_USAGE_TRACKER_TEST_XVFB'), 'requires isolated GTK')
 class ResetExpiryTests(unittest.TestCase):
     def setUp(self) -> None:
-        from burnstrip.app import Runtime
+        from ai_usage_tracker.app import Runtime
 
         self.app = Runtime(demo=True)
         self.addCleanup(self.app.window.destroy)

@@ -8,15 +8,15 @@ from tempfile import TemporaryDirectory
 from time import monotonic
 from unittest.mock import patch
 
-if os.environ.get('BURNSTRIP_TEST_XVFB') != '1':
+if os.environ.get('AI_USAGE_TRACKER_TEST_XVFB') != '1':
     raise unittest.SkipTest('requires isolated Xvfb')
 
-from burnstrip import config, paths
-from burnstrip.__main__ import main
-from burnstrip.app import Runtime
-from burnstrip.contracts import Settings, Snapshot, StripValue
-from burnstrip.demo import demo_config
-from burnstrip.ui import OnboardingDialog
+from ai_usage_tracker import config, paths
+from ai_usage_tracker.__main__ import main
+from ai_usage_tracker.app import Runtime
+from ai_usage_tracker.contracts import Settings, Snapshot, StripValue
+from ai_usage_tracker.demo import demo_config
+from ai_usage_tracker.ui import OnboardingDialog
 from gi.repository import GLib, Gtk
 
 
@@ -62,7 +62,7 @@ class ApplicationTests(unittest.TestCase):
             except Exception as error:
                 errors.append(error)
                 for window in Gtk.Window.list_toplevels():
-                    if window.get_title() and 'Burnstrip' in window.get_title():
+                    if window.get_title() and 'AI Usage Tracker' in window.get_title():
                         window.destroy()
                 return False
 
@@ -82,7 +82,7 @@ class ApplicationTests(unittest.TestCase):
         paths.config_path().write_bytes(b'not valid settings')
 
         def quit_when_ready() -> bool:
-            window = next(w for w in Gtk.Window.list_toplevels() if w.get_title() == 'Burnstrip Demo')
+            window = next(w for w in Gtk.Window.list_toplevels() if w.get_title() == 'AI Usage Tracker Demo')
             widgets = window.get_child().get_children()
             if not any(isinstance(w, Gtk.Image) and w.get_visible() for w in widgets):
                 return False
@@ -90,7 +90,7 @@ class ApplicationTests(unittest.TestCase):
             next(button for button in buttons if button.get_label() == 'Quit').clicked()
             return True
 
-        with patch.object(sys, 'argv', ['burnstrip', '--demo']):
+        with patch.object(sys, 'argv', ['ai-usage-tracker', '--demo']):
             self.drive(main, quit_when_ready)
         self.assertEqual(paths.config_path().read_bytes(), b'not valid settings')
         self.assertFalse(paths.state_dir().exists())

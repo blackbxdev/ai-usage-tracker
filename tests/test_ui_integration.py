@@ -2,11 +2,11 @@ import os
 import unittest
 from threading import get_ident
 
-if os.environ.get('BURNSTRIP_TEST_XVFB') != '1':
+if os.environ.get('AI_USAGE_TRACKER_TEST_XVFB') != '1':
     raise unittest.SkipTest('Requires isolated Xvfb')
 
-from burnstrip.config import default_config
-from burnstrip.ui import OnboardingDialog, SettingsDialog
+from ai_usage_tracker.config import default_config
+from ai_usage_tracker.ui import OnboardingDialog, SettingsDialog
 from gi.repository import GLib, Gtk
 
 

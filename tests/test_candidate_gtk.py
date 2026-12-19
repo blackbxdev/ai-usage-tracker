@@ -12,13 +12,13 @@ from unittest.mock import Mock, patch
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
-from burnstrip.updates import verification
-from burnstrip.updates.checker import Release
+from ai_usage_tracker.updates import verification
+from ai_usage_tracker.updates.checker import Release
 from tests.test_architecture_runtime import Isolated
 from tests.test_update_transaction import Service
 from tests.test_update_verification import archive
 
-OLD, NEW, LATER = 'v1.4.0', 'v1.4.1', 'v1.5.0'
+OLD, NEW, LATER = 'v2.0.0', 'v2.0.1', 'v2.1.0'
 
 
 class FakeService(Service):
@@ -26,7 +26,7 @@ class FakeService(Service):
         return (directory / 'payload').read_bytes() == (b'test' if tag == NEW else OLD.encode())
 
 
-@skipUnless(os.environ.get('BURNSTRIP_TEST_XVFB') == '1', 'Requires isolated Xvfb')
+@skipUnless(os.environ.get('AI_USAGE_TRACKER_TEST_XVFB') == '1', 'Requires isolated Xvfb')
 class CandidateGTK(Isolated):
     def wait(self, ready: Callable[[], bool]) -> None:
         from gi.repository import GLib
@@ -41,7 +41,7 @@ class CandidateGTK(Isolated):
             GLib.source_remove(wake)
 
     def test_demo_button_and_accepted_samples(self) -> None:
-        from burnstrip.app import Runtime
+        from ai_usage_tracker.app import Runtime
         app = Runtime(demo=True)
         self.addCleanup(app.window.destroy)
         app._activate()
@@ -54,7 +54,7 @@ class CandidateGTK(Isolated):
         self.assertIn('Burn rate:', app.details.get_text())
 
     def test_banked_resets_follow_current_codex_poll(self) -> None:
-        from burnstrip.desktop import Desktop
+        from ai_usage_tracker.desktop import Desktop
         from gi.repository import Gtk
 
         self.router['enabled'] = False
@@ -63,7 +63,7 @@ class CandidateGTK(Isolated):
         self.addCleanup(app.window.destroy)
         limits = {'primary': {'windowDurationMins': 10080, 'usedPercent': 26, 'resetsAt': 1900000000},
                   'credits': {'balance': '99'}}
-        read = self.enterContext(patch('burnstrip.providers.codex.read_limits'))
+        read = self.enterContext(patch('ai_usage_tracker.providers.codex.read_limits'))
         read.side_effect = [{'rateLimits': limits, 'rateLimitResetCredits': {'availableCount': 2}},
                             OSError(), {'rateLimits': limits, 'rateLimitResetCredits': {'availableCount': 0}},
                             {'rateLimits': limits}]
@@ -102,12 +102,12 @@ class CandidateGTK(Isolated):
             self.assertIn('Codex is disabled.', [w.get_text() for w in page.get_children() if isinstance(w, Gtk.Label)])
 
     def test_panel_analytics_refresh_and_cleanup(self) -> None:
-        from burnstrip.desktop import Desktop
-        self.enterContext(patch('burnstrip.desktop.get_key', return_value='fixture'))
+        from ai_usage_tracker.desktop import Desktop
+        self.enterContext(patch('ai_usage_tracker.desktop.get_key', return_value='fixture'))
         app = Desktop(backend=Mock(), deliver=self.sent.append)
         self.addCleanup(app.window.destroy)
         self.codex['enabled'] = False
-        with patch('burnstrip.providers.openrouter._read', side_effect=[
+        with patch('ai_usage_tracker.providers.openrouter._read', side_effect=[
                     {'total_usage': '1', 'total_credits': '10'}, {'usage': '1'}]):
             app.apply(self.data)
             next(item for item in app.tray.menu.get_children() if item.get_label() == 'Open Analytics').activate()
@@ -126,8 +126,8 @@ class CandidateGTK(Isolated):
         self.assertIsNone(app.analytics_window)
 
     def prepare(self, *, managed: bool = True, pinned: bool = True, corrupt: bool = False) -> None:
-        from burnstrip.desktop import Desktop
-        from burnstrip.updates.installer import ManagedInstall
+        from ai_usage_tracker.desktop import Desktop
+        from ai_usage_tracker.updates.installer import ManagedInstall
         self.root = Path(self.enterContext(TemporaryDirectory()))
         releases = self.root / 'releases'
         releases.mkdir(0o700)
@@ -141,8 +141,8 @@ class CandidateGTK(Isolated):
             pin = signer.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)
             self.enterContext(patch.object(verification, '_PUBLIC_KEY', pin))
         data = archive(('payload', tarfile.REGTYPE))
-        name = f'burnstrip-{NEW}.tar'
-        raw = json.dumps(dict(repository='blackbxdev/burnstrip', tag=NEW, artifact=name,
+        name = f'ai-usage-tracker-{NEW}.tar'
+        raw = json.dumps(dict(repository='blackbxdev/ai-usage-tracker', tag=NEW, artifact=name,
                               size=len(data), sha256=hashlib.sha256(data).hexdigest())).encode()
         self.stream = io.BytesIO(data[:-1] + b'x' if corrupt else data)
         self.source = Mock(return_value=verification.ReleaseBundle(raw, signer.sign(raw), name, self.stream))
@@ -150,7 +150,7 @@ class CandidateGTK(Isolated):
         self.app = Desktop(backend=Mock(), deliver=self.sent.append, managed=adapter)
         self.addCleanup(self.app.window.destroy)
         self.page = self.app.settings().updates_page
-        self.fetch = self.enterContext(patch('burnstrip.updates.checker.fetch_latest',
+        self.fetch = self.enterContext(patch('ai_usage_tracker.updates.checker.fetch_latest',
                                              return_value=Release(NEW, '# Sample', '')))
         self.page.check.clicked()
         self.wait(lambda: self.app.updates.snapshot()['latest'] == NEW)

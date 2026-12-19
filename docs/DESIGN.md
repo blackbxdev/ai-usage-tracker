@@ -1,11 +1,11 @@
 # Panel indicator
 
-Burnstrip publishes one transparent image through AyatanaAppIndicator, not a native text label or a global shell style.
+AI Usage Tracker publishes one transparent image through AyatanaAppIndicator, not a native text label or a global shell style.
 The [launcher icon](BRANDING.md) is separate from this image.
 
 ## Default layout
 
-With the [bundled favicons](BRANDING.md#provider-favicons-and-author-credit), the [demo](../burnstrip/demo.py) shows `$42.75` beside the OpenRouter mark and `74%` beside the OpenAI mark for Codex.
+With the [bundled favicons](BRANDING.md#provider-favicons-and-author-credit), the [demo](../ai_usage_tracker/demo.py) shows `$42.75` beside the OpenRouter mark and `74%` beside the OpenAI mark for Codex.
 The dollar value is the balance; the percentage is allowance remaining for the selected weekly or session window.
 
 | Element | Default |
@@ -16,8 +16,8 @@ The dollar value is the balance; the percentage is allowance remaining for the s
 | Icon to value | 5 px |
 | Between providers | 12 px, no trailing gap |
 
-[Appearance settings](../burnstrip/config.py) control order, sizes, gaps, icons and burn highlighting.
-The [renderer](../burnstrip/ui/strip.py) caps icon and font sizes at 22 px and removes the icon gap when icons are hidden.
+[Appearance settings](../ai_usage_tracker/config.py) control order, sizes, gaps, icons and burn highlighting.
+The [renderer](../ai_usage_tracker/ui/strip.py) caps icon and font sizes at 22 px and removes the icon gap when icons are hidden.
 Desktop scaling and font fallback can change the apparent size.
 
 ## States and accessibility
@@ -25,12 +25,12 @@ Desktop scaling and font fallback can change the apparent size.
 - Pending readings show `$--.--` or `--%` when disconnected providers are visible.
 - A persistent failure shows `!` for the affected provider only, or hides it when disconnected providers are hidden.
 - With no visible readings, the panel shows three bars and keeps the settings menu available.
-  The [settings preview](../burnstrip/ui/preview.py) instead shows both sample readings when neither provider is enabled.
+  The [settings preview](../ai_usage_tracker/ui/preview.py) instead shows both sample readings when neither provider is enabled.
 - When enabled, amber balance text (`#f6d32d`) marks a rate at or above the configured threshold, independently of notification delivery.
 
-The [GTK menu](../burnstrip/ui/indicator.py) names providers and publishes an accessible description alongside the image.
+The [GTK menu](../ai_usage_tracker/ui/indicator.py) names providers and publishes an accessible description alongside the image.
 Keep units and the selected Codex window explicit so readers do not have to infer meaning from color or the icon.
-Update and reset times follow the selected time zone and system, 12-hour or 24-hour format ([readings.py](../burnstrip/readings.py)).
+Update and reset times follow the selected time zone and system, 12-hour or 24-hour format ([readings.py](../ai_usage_tracker/readings.py)).
 Check layout changes with [synthetic panel tests](../tests/test_indicator_panel.py).
 
-Last verified: 2026-12-16 at `v1.0.0`.
+Last verified: 2026-12-19 at `2.0.0` (source).

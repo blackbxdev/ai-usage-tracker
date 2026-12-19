@@ -3,11 +3,11 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from burnstrip.analytics import Allowance, Analytics, Spend
-from burnstrip.analytics.metrics import build_plot, quota_summary, router_summary
-from burnstrip.analytics.models import Mark
-from burnstrip.monitoring import Quota, Window
-from burnstrip.providers.codex import CodexSnapshot
+from ai_usage_tracker.analytics import Allowance, Analytics, Spend
+from ai_usage_tracker.analytics.metrics import build_plot, quota_summary, router_summary
+from ai_usage_tracker.analytics.models import Mark
+from ai_usage_tracker.monitoring import Quota, Window
+from ai_usage_tracker.providers.codex import CodexSnapshot
 from tests.test_analytics import NOW, STRIP, router
 
 

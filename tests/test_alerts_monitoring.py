@@ -1,8 +1,8 @@
 from decimal import Decimal
 from unittest import TestCase
 
-from burnstrip.config import default_config
-from burnstrip.monitoring import Burn, History, Spending, analyze
+from ai_usage_tracker.config import default_config
+from ai_usage_tracker.monitoring import Burn, History, Spending, analyze
 
 
 def sample(at: float, used: int, balance: int = 0) -> Spending:
