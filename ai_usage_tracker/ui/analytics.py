@@ -9,6 +9,7 @@ gi.require_version('Gtk', '3.0')
 from gi.repository import Gtk
 
 from ..analytics import STEP, Analytics
+from ..analytics.claude import display
 from ..analytics.metrics import build_plot, quota_summary, router_summary
 from ..analytics.models import Hours, Metric, QuotaMetric
 from ..config import Config
@@ -43,13 +44,15 @@ class AnalyticsWindow(Gtk.Window):
         self.tabs = Gtk.Notebook()
         root.pack_start(self.tabs, True, True, 0)
         self.pages: list[Gtk.Box] = []
-        for name in ('Overview', 'OpenRouter', 'Codex'):
+        for name in ('Overview', 'OpenRouter', 'Codex', 'Claude'):
             scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
             page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, border_width=20)
             scroll.add(page)
             self.tabs.append_page(scroll, Gtk.Label(label=name))
             self.pages.append(page)
-        overview, router, codex = self.pages
+        overview, router, codex, claude = self.pages
+        self.claude_status = label(claude)
+        self.claude_history = label(claude)
         self.balance = label(overview)
         self.account = Figures(overview, ('Observed spend', 'Avg. burn', 'Peak burn'))
         self.runway = label(overview)
@@ -137,6 +140,25 @@ class AnalyticsWindow(Gtk.Window):
         self.status.set_text(f'{source} · {self.local.name}  {self.history.warning}'.rstrip())
         self._router(self.config['providers']['openrouter']['enabled'])
         self._codex(self.config['providers']['codex']['enabled'])
+        self._claude()
+
+    def _claude(self) -> None:
+        if not self.config['providers']['claude']['enabled']:
+            self.claude_status.set_text('Claude is disabled.')
+            self.claude_history.set_text('')
+            return
+        history = self.history.claude
+        if history.current:
+            self._forecast_end = min(self._forecast_end, history.current.deadline(self.now))
+        view = display(history.current, self.config, self.now)
+        self.claude_status.set_text('\n'.join(line.text for line in view.menu) + '\n' + history.warning)
+        rows = ['Claude history · remaining at observation time']
+        for row in reversed(history.rows):
+            if row.at < self.now - self.hours * 3600 or len(rows) > 100:
+                break
+            values = [f'{w.left:g}%' if w else '—' for w in row.windows]
+            rows.append(f'{self._stamp(row.at)}     5h: {values[0]}     7d: {values[1]}')
+        self.claude_history.set_text('\n'.join(rows))
 
     def _stamp(self, at: float) -> str:
         return self.local.display(at)

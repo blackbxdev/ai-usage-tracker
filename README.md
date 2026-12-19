@@ -2,7 +2,7 @@
 
 # AI Usage Tracker
 
-See your OpenRouter balance and remaining Codex allowance in the Linux panel without opening a dashboard.
+See your OpenRouter balance and remaining Codex and Claude allowances in the Linux panel without opening a dashboard.
 Open the menu to check spending per minute, usage totals and reset times.
 
 [![Linux](assets/badges/linux.svg)](#prerequisites)
@@ -55,8 +55,8 @@ For the panel, notifications and keyring, the corresponding packages are `gir1.2
 
 Quit the demo and run `python3 -m ai_usage_tracker` from the checkout, or [install the launcher](#install-update-or-uninstall) first.
 Normal mode uses the panel, not the demo window, and allows one instance per cache directory.
-Both providers are off on first launch.
-Enable either one in **Welcome to AI Usage Tracker**, or leave both off and use **Open Settings → Providers** later.
+All providers are off on first launch.
+Enable the ones you want in **Welcome to AI Usage Tracker**, or use **Open Settings → Providers** later.
 **Test connection** runs a real, one-time provider check; **Save** starts regular checks for enabled providers.
 
 ### OpenRouter
@@ -81,6 +81,40 @@ Optional credit counts are not dollars.
 With **Show credits** on, the Codex menu shows banked reset credits separately from scheduled resets.
 Analytics → **Overview** and **Codex** show the current count even if hidden in the menu.
 Zero means none remain. A missing or invalid count or a failed refresh shows as unavailable in Analytics and removes the menu count. AI Usage Tracker never saves this count to history.
+
+### Claude subscription
+
+Claude monitoring and its alerts are off by default, including on upgrades.
+Use [Claude Code login](https://code.claude.com/docs/en/cli-reference) with your subscription (`claude auth login`), not Console API billing.
+The tracker never needs your credentials and does not edit Claude settings.
+
+1. In **Settings → Providers → Claude**, enable monitoring and open **Set up Claude Code**.
+2. If you have no [status line](https://code.claude.com/docs/en/statusline), click **Copy JSON** and merge its `statusLine` field into `~/.claude/settings.json` without replacing other settings.
+   The command uses the checkout location or the stable managed `current` link.
+   Copy it again if you move the checkout or change installation type.
+3. Already have a status line? Keep its command and output.
+   For a Bash script, insert **Copy Bash wrapper** after the shebang and before reading stdin (requires GNU `tee`).
+   For another language, forward the same JSON on stdin to **Copy Command** in a separate shell process, discard its stdout and keep your original renderer.
+   Never log that input or put it on the command line.
+4. Save tracker settings and check **Analytics → Claude** after your next normal Claude Code response.
+   Both programs need the same user and XDG configuration and state directories.
+
+The [helper](ai_usage_tracker/providers/claude.py) accepts up to 64 KiB on stdin and ignores `spend_limit`, session and workspace data.
+Only valid 5-hour and 7-day percentages, reset times and the local observation time go to `claude.json` in `$XDG_STATE_HOME/ai-usage-tracker` (normally `~/.local/state/ai-usage-tracker`).
+The panel checks that file every 15 seconds by default, without sending requests.
+Refresh cannot force a new response.
+The observation time tracks the last change to the available quota windows, percentages or reset times.
+If Claude Code sends the same limits again, the helper still prints them but does not refresh the timestamp or add history.
+The selected window shows `--%` while waiting, if missing, after its reset or after 15 minutes without a change, even if you keep working.
+The menu shows local times and labels stale values.
+[Claude history](ai_usage_tracker/analytics/claude.py) keeps up to 2,000 observations from the last 30 days on save in `claude-history.json` and shows the latest 100 in range.
+Optional alerts check both windows and suppress repeats for the same reset.
+The history file stores active low-quota reset times separately from observations so suppression survives restarts and removal of older rows.
+
+To opt out, disable Claude, save and remove just the added `statusLine` or wrapper.
+Before switching accounts, close Claude Code sessions, disable monitoring and quit the tracker.
+Move both Claude state files to a private backup location so history and alerts do not mix: the tracker cannot identify accounts.
+Run `claude auth logout`, then `claude auth login` and re-enable monitoring.
 
 ### Alerts and settings
 
@@ -109,7 +143,7 @@ See [OpenRouter and Codex examples](docs/ANALYTICS.md) for chart units, reset ti
 
 ### Update checks
 
-In normal mode, AI Usage Tracker checks GitHub for stable releases every 24 hours by default, even with both providers off.
+In normal mode, AI Usage Tracker checks GitHub for stable releases every 24 hours by default, even with all providers off.
 The checkout shows formatted release notes and [manual upgrade instructions](docs/UPDATES.md).
 For **Update & Restart**, [opt into managed updates](docs/UPDATES.md#managed-updates) from a verified checkout.
 [Keyless verification](docs/UPDATES.md#keyless-opt-in) uses pinned Cosign on Linux x86-64.
@@ -122,12 +156,12 @@ The demo skips update checks and writes no update state.
 
 <img src="assets/showcase/appearance-v1.png" width="700" alt="Appearance settings with provider icon previews, PNG selection and reset controls">
 
-Open **Settings → Appearance → Provider icons** and click **Choose PNG…** next to OpenRouter or Codex.
+Open **Settings → Appearance → Provider icons** and click **Choose PNG…** next to OpenRouter, Codex or Claude.
 Select a local, still PNG up to 1 MiB and 1024 × 1024 pixels, check the preview, then click **Save**.
 Keep the file in place: AI Usage Tracker saves its path, not a copy.
 Turn on **Show icons** to see the icons in the panel.
 
-To set local defaults without using the picker, place `openrouter.png` or `codex.png` in `~/.config/ai-usage-tracker/icons/` (or `$XDG_CONFIG_HOME/ai-usage-tracker/icons/` if configured).
+To set local defaults without using the picker, place `openrouter.png`, `codex.png` or `claude.png` in `~/.config/ai-usage-tracker/icons/` (or `$XDG_CONFIG_HOME/ai-usage-tracker/icons/` if configured).
 **Reset** followed by **Save** clears that provider's custom path without deleting any files.
 AI Usage Tracker then uses the [local default or bundled provider favicon](docs/BRANDING.md#provider-icon-defaults).
 
@@ -138,7 +172,7 @@ AI Usage Tracker then uses the [local default or bundled provider favicon](docs/
 The [installer](install.sh) uses your existing checkout and does not install dependencies.
 Check the [panel and launcher prerequisites](#prerequisites) and run it as your desktop user, without `sudo`.
 If you cloned `main` for the demo, quit and run `./install.sh` from that checkout.
-For a fresh installation of AI Usage Tracker 2.0.0 once it is on `main`:
+For a fresh installation of AI Usage Tracker 2.1.0 once it is on `main`:
 
 ```sh
 git clone --branch main https://github.com/blackbxdev/ai-usage-tracker.git
@@ -186,4 +220,4 @@ The bundled OpenRouter and Codex favicons belong to OpenRouter and OpenAI, respe
 Their inclusion does not imply endorsement or grant rights to the artwork.
 See [Artwork and credits](docs/BRANDING.md) for details.
 
-Last verified: 2026-12-19 at `2.0.0` (source).
+Last verified: 2026-12-19 at `2.1.0` (source).
