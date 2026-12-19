@@ -4,13 +4,13 @@ from unittest import TestCase
 from unittest.mock import MagicMock, Mock, patch
 from urllib.parse import parse_qs, urlsplit
 
-from burnstrip.config import default_config
-from burnstrip.contracts import Snapshot
-from burnstrip.providers.openrouter import (
+from ai_usage_tracker.config import default_config
+from ai_usage_tracker.contracts import Snapshot
+from ai_usage_tracker.providers.openrouter import (
     ACTIVITY, OpenRouterError, OpenRouterProvider, activity_url,
 )
-from burnstrip.registry import Registry
-from burnstrip.scheduler import Scheduler
+from ai_usage_tracker.registry import Registry
+from ai_usage_tracker.scheduler import Scheduler
 
 
 class ProviderTests(TestCase):

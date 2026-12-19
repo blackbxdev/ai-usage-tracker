@@ -4,9 +4,9 @@ from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import patch
 
-from burnstrip.config import default_config, read_document
-from burnstrip.monitoring import Quota, Spending, Window
-from burnstrip.notifications import Alert, AlertMonitor
+from ai_usage_tracker.config import default_config, read_document
+from ai_usage_tracker.monitoring import Quota, Spending, Window
+from ai_usage_tracker.notifications import Alert, AlertMonitor
 
 
 def weekly(at: float, percent: float, scope: str = 'fixture') -> Quota:
@@ -122,7 +122,7 @@ class NotificationTests(TestCase):
         self.assertNotIn('openrouter-burn', read_document(self.path))
 
     def test_save_failure_retains_cooldown(self) -> None:
-        with patch('burnstrip.notifications.write_document', side_effect=PermissionError):
+        with patch('ai_usage_tracker.notifications.write_document', side_effect=PermissionError):
             self.monitor(weekly(1, 3), self.config)
             self.monitor(weekly(2, 3), self.config)
         self.assertEqual(len(self.sent), 1)
@@ -147,7 +147,7 @@ class NotificationTests(TestCase):
         with patch.dict('os.environ', XDG_STATE_HOME=str(self.path.parent)):
             monitor = AlertMonitor(self.sent.append)
             monitor(weekly(1, 10), self.config)
-            self.assertTrue((self.path.parent / 'burnstrip' / 'alerts.json').is_file())
+            self.assertTrue((self.path.parent / 'ai-usage-tracker' / 'alerts.json').is_file())
             monitor(weekly(3600, 10), self.config)
             monitor(weekly(3601, 10), self.config)
         self.assertEqual(len(self.sent), 2)

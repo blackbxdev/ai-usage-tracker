@@ -2,17 +2,17 @@ import json
 import unittest
 from unittest.mock import patch
 
-from burnstrip.updates.checker import Release, UpdateError, fetch_latest
-from burnstrip.updates.versions import parse
-from burnstrip.version import VERSION
+from ai_usage_tracker.updates.checker import Release, UpdateError, fetch_latest
+from ai_usage_tracker.updates.versions import parse
+from ai_usage_tracker.version import VERSION
 
 
 class VersionTests(unittest.TestCase):
     def test_numeric_order(self) -> None:
-        self.assertEqual(VERSION, '1.4.0')
-        self.assertEqual(parse('v' + VERSION), (1, 4, 0))
+        self.assertEqual(VERSION, '2.0.0')
+        self.assertEqual(parse('v' + VERSION), (2, 0, 0))
         self.assertLess(parse('v1.0.99'), parse('v' + VERSION))
-        self.assertLess(parse('v1.9.99'), parse('v1.10.0'))
+        self.assertLess(parse('v2.9.99'), parse('v2.10.0'))
         self.assertLess(parse('v2.0.9'), parse('v2.0.10'))
 
     def test_only_canonical_stable_tags(self) -> None:
@@ -29,18 +29,18 @@ class CheckerTests(unittest.TestCase):
         self.response = self.connection.getresponse.return_value
         self.response.status = 200
         self.response.headers = {}
-        self.payload = dict(tag_name='v1.10.0', draft=False, prerelease=False,
+        self.payload = dict(tag_name='v2.10.0', draft=False, prerelease=False,
                             body='<b>literal</b>', html_url='https://example.invalid/')
         self.response.read.return_value = json.dumps(self.payload).encode()
 
     def test_fixed_request_and_release_link(self) -> None:
         release = fetch_latest()
-        self.assertEqual(release, Release('v1.10.0', '<b>literal</b>',
-            'https://github.com/blackbxdev/burnstrip/releases/tag/v1.10.0'))
+        self.assertEqual(release, Release('v2.10.0', '<b>literal</b>',
+            'https://github.com/blackbxdev/ai-usage-tracker/releases/tag/v2.10.0'))
         self.https.assert_called_once_with('api.github.com', timeout=5)
         self.connection.request.assert_called_once_with(
-            'GET', '/repos/blackbxdev/burnstrip/releases/latest',
-            headers={'User-Agent': 'Burnstrip', 'Accept': 'application/vnd.github+json'})
+            'GET', '/repos/blackbxdev/ai-usage-tracker/releases/latest',
+            headers={'User-Agent': 'AI Usage Tracker', 'Accept': 'application/vnd.github+json'})
         self.connection.close.assert_called_once()
 
     def test_current_release_without_notes(self) -> None:
@@ -91,7 +91,7 @@ class CheckerTests(unittest.TestCase):
         self.response.read.assert_not_called()
 
     def test_throttling_returns_seconds(self) -> None:
-        self.enterContext(patch('burnstrip.updates.checker.time.time', return_value=1000.5))
+        self.enterContext(patch('ai_usage_tracker.updates.checker.time.time', return_value=1000.5))
         for status, headers, expected in (
             (429, {'Retry-After': '7200'}, 7200),
             (403, {'Retry-After': '60', 'X-RateLimit-Reset': '9000'}, 8000),

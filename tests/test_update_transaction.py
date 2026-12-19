@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from burnstrip.updates import transaction as tx
+from ai_usage_tracker.updates import transaction as tx
 
 OLD, NEW = 'v1.1.0', 'v1.2.0'
 

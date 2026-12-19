@@ -8,8 +8,8 @@ import zipfile
 from pathlib import Path
 from unittest.mock import patch
 
-from burnstrip.updates import download, helper, keyless, manage, release, verification
-from burnstrip.updates.transaction import Health
+from ai_usage_tracker.updates import download, helper, keyless, manage, release, verification
+from ai_usage_tracker.updates.transaction import Health
 
 FAKE = b'''#!/usr/bin/python3 -I
 import hashlib, json, sys
@@ -24,7 +24,7 @@ assert Path(args['--bundle']).read_bytes() == json.dumps({
 }, sort_keys=True).encode()
 '''
 TAG = 'v9.0.0'
-NAME = f'burnstrip-{TAG}.tar'
+NAME = f'ai-usage-tracker-{TAG}.tar'
 
 
 class Panel(helper.UserService):
@@ -43,7 +43,7 @@ class Keyless(unittest.TestCase):
     def setUp(self):
         self.home = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.enterContext(patch('pathlib.Path.home', return_value=self.home))
-        base = self.home / '.local/share/burnstrip-verifier'
+        base = self.home / '.local/share/ai-usage-tracker-verifier'
         base.mkdir(parents=True, mode=0o700)
         manage.replace(base / 'cosign', FAKE, 0o700)
         wheel = base / 'sigstore.whl'
@@ -54,21 +54,21 @@ class Keyless(unittest.TestCase):
                                          WHEEL=hashlib.sha256(wheel.read_bytes()).hexdigest()))
         self.root = self.home / 'managed'
         old = self.root / 'releases' / helper.TAG
-        (old / 'burnstrip').mkdir(parents=True)
+        (old / 'ai_usage_tracker').mkdir(parents=True)
         for directory in (self.root, old.parent, old):
             directory.chmod(0o700)
-        files = {f'burnstrip/{name}.py': b'' for name in ('__init__', '__main__', 'version')}
-        files['burnstrip/version.py'] = f"VERSION = '{helper.TAG[1:]}'\n".encode()
+        files = {f'ai_usage_tracker/{name}.py': b'' for name in ('__init__', '__main__', 'version')}
+        files['ai_usage_tracker/version.py'] = f"VERSION = '{helper.TAG[1:]}'\n".encode()
         for name, content in files.items():
             (old / name).write_bytes(content)
         helper.seal(old)
         self.bootstrap = release.archive(files)
         (self.root / 'current').symlink_to('releases/' + helper.TAG)
         manage.replace(self.root / 'policy', keyless.POLICY)
-        files['burnstrip/version.py'] = b"VERSION = '9.0.0'\n"
+        files['ai_usage_tracker/version.py'] = b"VERSION = '9.0.0'\n"
         archive = release.archive(files)
         manifest = release.manifest_bytes(TAG, archive)
-        self.fields = dict(identity='https://github.com/blackbxdev/burnstrip/.github/workflows/release.yml@refs/heads/main',
+        self.fields = dict(identity='https://github.com/blackbxdev/ai-usage-tracker/.github/workflows/release.yml@refs/heads/main',
                            ref='refs/heads/main', issuer='https://token.actions.githubusercontent.com',
                            chain=True, log=True, digest=hashlib.sha256(manifest).hexdigest())
         self.assets = {NAME: archive, NAME + '.json': manifest,
@@ -109,7 +109,7 @@ class Keyless(unittest.TestCase):
         self.assertEqual(self.fetch.call_count, 2)
 
     def test_dependency_tamper(self):
-        (self.home / '.local/share/burnstrip-verifier/cosign').write_bytes(b'changed')
+        (self.home / '.local/share/ai-usage-tracker-verifier/cosign').write_bytes(b'changed')
         self.assertEqual(self.update(), 'manual')
 
     def test_timeout(self):
@@ -133,12 +133,12 @@ class Keyless(unittest.TestCase):
 
     def test_migration(self):
         subprocess.run(['bash', 'install.sh', '--stage', str(self.home)], check=True)
-        unit = self.home / 'config/systemd/user/burnstrip.service'
+        unit = self.home / 'config/systemd/user/ai-usage-tracker.service'
         managed = self.home / 'new'
         with (patch.dict(os.environ, XDG_CONFIG_HOME=str(self.home / 'config'), XDG_DATA_HOME=str(self.home / 'data')),
               patch.object(manage, 'ROOT', managed), patch.object(manage, 'package', return_value=self.bootstrap),
-              patch.object(manage, 'git', return_value=b'https://github.com/blackbxdev/burnstrip.git'),
-              patch('burnstrip.updates.dependencies.Dependencies.probe'),
+              patch.object(manage, 'git', return_value=b'https://github.com/blackbxdev/ai-usage-tracker.git'),
+              patch('ai_usage_tracker.updates.dependencies.Dependencies.probe'),
               patch.object(manage, 'ctl', side_effect=[str(unit), 'inactive', ''] * 2 + ['', ''])):
             manage.manage('migrate', keyless=True)
         self.assertEqual(helper.installed_trust(managed), keyless.POLICY)
@@ -148,6 +148,11 @@ class Keyless(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, patch('pathlib.Path.home', return_value=Path(tmp)):
             with self.assertRaisesRegex(manage.UnsafeLayout, 'Cosign'):
                 manage.manage('preflight', keyless=True)
+
+    def test_foreign_workflow_policy_is_not_trusted(self) -> None:
+        foreign = keyless.POLICY.replace(b'/ai-usage-tracker/', b'/another-project/')
+        manage.replace(self.root / 'policy', foreign)
+        self.assertFalse(helper.Independent(self.root).trusted())
 
     def test_conflicting_trust(self):
         with tempfile.TemporaryDirectory() as tmp:

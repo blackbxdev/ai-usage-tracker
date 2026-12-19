@@ -5,8 +5,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from burnstrip.updates import manage, release
-from burnstrip.updates.dependencies import CODEX, PANEL, TYPE, Dependencies
+from ai_usage_tracker.updates import manage, release
+from ai_usage_tracker.updates.dependencies import CODEX, PANEL, TYPE, Dependencies
 
 
 class MigrationFaults(unittest.TestCase):
@@ -15,9 +15,9 @@ class MigrationFaults(unittest.TestCase):
         self.enterContext(patch.dict(os.environ, HOME=str(home), XDG_CONFIG_HOME=str(home / 'config'),
                                     XDG_DATA_HOME=str(home / 'data')))
         subprocess.run(['bash', 'install.sh', '--stage', str(home)], check=True)
-        self.unit = home / 'config/systemd/user/burnstrip.service'
-        self.desktop = home / 'data/applications/burnstrip.desktop'
-        self.login = self.unit.parent / 'graphical-session.target.wants/burnstrip.service'
+        self.unit = home / 'config/systemd/user/ai-usage-tracker.service'
+        self.desktop = home / 'data/applications/ai-usage-tracker.desktop'
+        self.login = self.unit.parent / 'graphical-session.target.wants/ai-usage-tracker.service'
         self.login.parent.mkdir()
         self.login.symlink_to(self.unit)
         folder = self.unit.with_suffix('.service.d')
@@ -25,14 +25,14 @@ class MigrationFaults(unittest.TestCase):
         self.drops = (folder / CODEX, folder / PANEL)
         self.drops[0].write_text('[Service]\nEnvironment=PATH=%h/bin:/usr/bin\n')
         self.drops[1].write_text('[Service]\nEnvironment=GI_TYPELIB_PATH=%h/.local/lib/girepository-1.0\n')
-        self.settings = home / 'config/burnstrip/config.json'
+        self.settings = home / 'config/ai-usage-tracker/config.json'
         self.settings.parent.mkdir()
         self.settings.write_text('{"general":{"launch_on_login":true}}')
         self.root = home / 'managed'
         self.enterContext(patch.object(manage, 'ROOT', self.root))
-        self.enterContext(patch.object(manage, 'git', return_value=b'https://github.com/blackbxdev/burnstrip.git'))
+        self.enterContext(patch.object(manage, 'git', return_value=b'https://github.com/blackbxdev/ai-usage-tracker.git'))
         self.probe = self.enterContext(patch.object(Dependencies, 'probe', autospec=True))
-        payload = release.archive({'burnstrip/version.py': Path('burnstrip/version.py').read_bytes()})
+        payload = release.archive({'ai_usage_tracker/version.py': Path('ai_usage_tracker/version.py').read_bytes()})
         self.enterContext(patch.object(manage, 'package', return_value=payload))
 
     def snapshot(self):
@@ -85,7 +85,7 @@ class MigrationFaults(unittest.TestCase):
     def test_codex_becomes_group_writable_during_staging(self) -> None:
         before = self.snapshot()
         binary = Path.home() / 'bin/codex'
-        binary.parent.mkdir()
+        binary.parent.mkdir(exist_ok=True)
         binary.touch(mode=0o700)
         types = Path.home() / '.local/lib/girepository-1.0'
         types.mkdir(parents=True)

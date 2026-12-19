@@ -5,8 +5,8 @@ from dataclasses import replace
 from decimal import Decimal
 from pathlib import Path
 
-from burnstrip.analytics import Analytics, projected_day
-from burnstrip.analytics.metrics import build_plot, router_summary
+from ai_usage_tracker.analytics import Analytics, projected_day
+from ai_usage_tracker.analytics.metrics import build_plot, router_summary
 from tests.test_analytics import NOW, router
 
 

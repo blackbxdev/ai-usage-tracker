@@ -6,13 +6,13 @@ from tempfile import TemporaryDirectory
 from unittest import TestCase, skipUnless
 from unittest.mock import patch
 
-from burnstrip.config import default_config
-from burnstrip.contracts import MenuLine, StripValue
-from burnstrip.monitoring import Quota
-from burnstrip.paths import state_dir
-from burnstrip.providers.codex import CodexSnapshot
-from burnstrip.providers.openrouter import OpenRouterUsage
-from burnstrip.readings import LocalTime, Readings, Totals
+from ai_usage_tracker.config import default_config
+from ai_usage_tracker.contracts import MenuLine, StripValue
+from ai_usage_tracker.monitoring import Quota
+from ai_usage_tracker.paths import state_dir
+from ai_usage_tracker.providers.codex import CodexSnapshot
+from ai_usage_tracker.providers.openrouter import OpenRouterUsage
+from ai_usage_tracker.readings import LocalTime, Readings, Totals
 
 
 def reading(instant: str, total: int, key: int | None) -> OpenRouterUsage:
@@ -114,9 +114,9 @@ class PublicRegressions(TestCase):
         self.assertEqual(view.menu[0].text, 'Resets: Jan 8 Thu 12:00 PM')
         self.assertEqual(view.menu[1].text, 'Updated: Jan 8 Thu 12:00 AM (America/New_York)')
 
-    @skipUnless(os.environ.get('BURNSTRIP_TEST_XVFB') == '1', 'Requires isolated Xvfb')
+    @skipUnless(os.environ.get('AI_USAGE_TRACKER_TEST_XVFB') == '1', 'Requires isolated Xvfb')
     def test_previous_cache_cleanup_preserves_restarted_renderer_image(self) -> None:
-        from burnstrip.ui.strip import IconCache, StripRenderer
+        from ai_usage_tracker.ui.strip import IconCache, StripRenderer
 
         old, current = IconCache(), IconCache()
         self.addCleanup(current.close)

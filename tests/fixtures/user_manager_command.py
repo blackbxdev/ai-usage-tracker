@@ -7,7 +7,7 @@ from pathlib import Path
 command, flag, *args = sys.argv[1:]
 assert flag == '--user'
 home = Path.home()
-unit = home / 'config/systemd/user/burnstrip.service'
+unit = home / 'config/systemd/user/ai-usage-tracker.service'
 fields = dict(line.split('=', 1) for line in unit.read_text().splitlines() if '=' in line)
 with (home / 'commands').open('a') as log:
     print(command, *args, file=log)

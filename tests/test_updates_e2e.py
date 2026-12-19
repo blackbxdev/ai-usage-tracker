@@ -8,14 +8,14 @@ from queue import Queue
 from tempfile import TemporaryDirectory
 from unittest.mock import Mock, patch
 
-if os.environ.get('BURNSTRIP_TEST_XVFB') != '1':
+if os.environ.get('AI_USAGE_TRACKER_TEST_XVFB') != '1':
     raise unittest.SkipTest('requires isolated Xvfb')
 
-from burnstrip import config, paths
-from burnstrip.app import Runtime
-from burnstrip.desktop import Desktop
-from burnstrip.notifications import Alert
-from burnstrip.updates.controller import Controller
+from ai_usage_tracker import config, paths
+from ai_usage_tracker.app import Runtime
+from ai_usage_tracker.desktop import Desktop
+from ai_usage_tracker.notifications import Alert
+from ai_usage_tracker.updates.controller import Controller
 from gi.repository import Gio, GLib, Gtk
 
 
@@ -32,14 +32,14 @@ class UpdateFlows(unittest.TestCase):
         self.http = self.enterContext(patch('http.client.HTTPSConnection'))
         self.response = self.http.return_value.getresponse.return_value
         self.response.status = 200
-        self.response.read.return_value = (b'{"tag_name":"v1.10.0","draft":false,"prerelease":false,'
+        self.response.read.return_value = (b'{"tag_name":"v2.10.0","draft":false,"prerelease":false,'
                                            b'"body":"<b>Plain</b> & safe","html_url":"https://invalid.test"}')
         self.now = 1_800_000_000
 
         def clock() -> int:
             return self.now
 
-        self.enterContext(patch('burnstrip.desktop.Controller', partial(Controller, clock=clock, monotonic=clock)))
+        self.enterContext(patch('ai_usage_tracker.desktop.Controller', partial(Controller, clock=clock, monotonic=clock)))
         self.alerts: Queue[Alert] = Queue()
         self.cache = paths.state_dir() / 'updates.json'
 
@@ -68,7 +68,7 @@ class UpdateFlows(unittest.TestCase):
     def rows(self, app: Desktop) -> list[Gtk.MenuItem]:
         menu = app.tray.menu
         assert menu is not None
-        return [item for item in menu.get_children() if 'v1.10.0' in (item.get_label() or '')]
+        return [item for item in menu.get_children() if 'v2.10.0' in (item.get_label() or '')]
 
     def test_manual_check_opens_plain_notes_and_skip_survives_restart(self) -> None:
         app = self.desktop()
@@ -93,7 +93,7 @@ class UpdateFlows(unittest.TestCase):
         notes = page.notes.get_buffer()
         self.assertEqual(notes.get_text(*notes.get_bounds(), False), '<b>Plain</b> & safe')
         page.view.clicked()
-        self.launch.assert_called_once_with('https://github.com/blackbxdev/burnstrip/releases/tag/v1.10.0', None)
+        self.launch.assert_called_once_with('https://github.com/blackbxdev/ai-usage-tracker/releases/tag/v2.10.0', None)
         page.skip.clicked()
         self.assertFalse(self.rows(app))
         app.window.destroy()

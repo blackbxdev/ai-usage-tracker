@@ -2,9 +2,9 @@
 
 from unittest import TestCase
 
-from burnstrip.contracts import LinkAction, MenuLine, Settings, Snapshot, StripValue
-from burnstrip.registry import Registry
-from burnstrip.scheduler import Complete, Scheduler, Work
+from ai_usage_tracker.contracts import LinkAction, MenuLine, Settings, Snapshot, StripValue
+from ai_usage_tracker.registry import Registry
+from ai_usage_tracker.scheduler import Complete, Scheduler, Work
 
 
 class Fake:

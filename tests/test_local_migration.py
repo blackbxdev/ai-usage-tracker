@@ -3,7 +3,7 @@ import json
 import subprocess
 import time
 
-from burnstrip.config import default_config
+from ai_usage_tracker.config import default_config
 
 from tests import test_managed_process as process
 
@@ -37,7 +37,7 @@ class LocalMigration(process.ManagedProcess):
         for line in ('ExecStart=private-marker', 'Environment=LD_PRELOAD=private-marker',
                      'Environment=PATH=%h/.local/bin::/bin', 'Environment=PATH=/tmp/private-marker'):
             self.path.write_text('[Service]\n' + line + '\n')
-            result = subprocess.run([*process.PY, 'burnstrip.updates.manage', 'migrate',
+            result = subprocess.run([*process.PY, 'ai_usage_tracker.updates.manage', 'migrate',
                                      '--trusted-public-hex', self.pin.hex()], cwd=self.repo,
                                     env=self.env, capture_output=True, timeout=15)
             self.assertNotEqual(result.returncode, 0)
@@ -46,13 +46,13 @@ class LocalMigration(process.ManagedProcess):
             self.assertEqual(self.unit.read_bytes(), unit)
         self.path.write_bytes(original)
         self.backups = {p.name: p.read_bytes() for p in (self.path, self.gi)}
-        self.login = self.unit.parent / 'graphical-session.target.wants/burnstrip.service'
+        self.login = self.unit.parent / 'graphical-session.target.wants/ai-usage-tracker.service'
         self.login.parent.mkdir()
         self.login.symlink_to(self.unit)
-        self.settings = self.home / 'config/burnstrip/config.json'
+        self.settings = self.home / 'config/ai-usage-tracker/config.json'
         self.settings.parent.mkdir(mode=0o700)
         self.icon = self.settings.parent / 'custom.png'
-        self.png = (self.repo / 'assets/burnstrip.png').read_bytes()
+        self.png = (self.repo / 'assets/ai-usage-tracker.png').read_bytes()
         self.icon.write_bytes(self.png)
         data = default_config()
         data['appearance']['icon_paths']['codex'] = str(self.icon)
@@ -64,7 +64,7 @@ class LocalMigration(process.ManagedProcess):
         self.original = json.dumps(data)
         self.settings.write_text(self.original)
         self.settings.chmod(0o600)
-        self.history = self.home / 'state/burnstrip/analytics.json'
+        self.history = self.home / 'state/ai-usage-tracker/analytics.json'
         self.history.parent.mkdir(mode=0o700)
         self.point = [time.time() - 3600, None, 80]
         scope = hashlib.sha256(b'codex-unidentified').hexdigest()

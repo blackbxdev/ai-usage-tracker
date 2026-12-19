@@ -12,7 +12,7 @@ from unittest.mock import patch
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
-from burnstrip.updates import verification as verify
+from ai_usage_tracker.updates import verification as verify
 
 
 def archive(*entries: tuple[str, bytes]) -> bytes:
@@ -39,11 +39,11 @@ class VerificationTests(unittest.TestCase):
         self.enterContext(patch.object(verify, '_PUBLIC_KEY', pin))
         self.enterContext(patch.object(verify, 'VERSION', '1.9.0'))
         self.tag = 'v1.10.0'
-        self.data = archive(('burnstrip', tarfile.DIRTYPE), ('burnstrip/__main__.py', tarfile.REGTYPE))
+        self.data = archive(('ai_usage_tracker', tarfile.DIRTYPE), ('ai_usage_tracker/__main__.py', tarfile.REGTYPE))
 
     def bundle(self, data: bytes, **changes: str | int | float) -> verify.ReleaseBundle:
-        name = f'burnstrip-{self.tag}.tar'
-        fields = dict(repository='blackbxdev/burnstrip', tag=self.tag, artifact=name,
+        name = f'ai-usage-tracker-{self.tag}.tar'
+        fields = dict(repository='blackbxdev/ai-usage-tracker', tag=self.tag, artifact=name,
                       size=len(data), sha256=hashlib.sha256(data).hexdigest())
         raw = json.dumps(fields | changes).encode()
         return verify.ReleaseBundle(raw, self.signer.sign(raw), name, io.BytesIO(data))
@@ -58,7 +58,7 @@ class VerificationTests(unittest.TestCase):
         self.assertEqual(result.tag, self.tag)
         self.assertEqual(result.directory, self.root / self.tag)
         self.assertEqual(result.directory.stat().st_mode & 0o7777, 0o700)
-        file = result.directory / 'burnstrip/__main__.py'
+        file = result.directory / 'ai_usage_tracker/__main__.py'
         self.assertEqual(file.read_bytes(), b'test')
         self.assertEqual(file.stat().st_mode & 0o7777, 0o600)
 
@@ -73,10 +73,10 @@ class VerificationTests(unittest.TestCase):
             sync(fd)
             synced.append(inode)
 
-        data = archive(('burnstrip/ui/main.py', tarfile.REGTYPE))
+        data = archive(('ai_usage_tracker/ui/main.py', tarfile.REGTYPE))
         with patch('os.fsync', side_effect=observe):
             verify.verify_and_stage(self.tag, self.bundle(data), self.root)
-        ui = target / 'burnstrip/ui'
+        ui = target / 'ai_usage_tracker/ui'
         paths = [ui / 'main.py', ui, ui.parent, target, self.root]
         self.assertEqual(synced, [path.stat().st_ino for path in paths])
         self.assertEqual(ui.parent.stat().st_mode & 0o7777, 0o700)
@@ -89,7 +89,7 @@ class VerificationTests(unittest.TestCase):
     def test_failed_parent_sync_reports_failure_without_deleting_published_files(self) -> None:
         with patch('os.fsync', side_effect=[None, None, None, OSError]), self.assertRaises(verify.VerificationError):
             verify.verify_and_stage(self.tag, self.bundle(self.data), self.root)
-        self.assertEqual((self.root / self.tag / 'burnstrip/__main__.py').read_bytes(), b'test')
+        self.assertEqual((self.root / self.tag / 'ai_usage_tracker/__main__.py').read_bytes(), b'test')
 
     def test_never_replaces_even_an_empty_existing_target(self) -> None:
         target = self.root / self.tag
@@ -115,7 +115,7 @@ class VerificationTests(unittest.TestCase):
             self.assertEqual(bundle.stream.tell(), 0)
 
     def test_signed_field_mismatches(self) -> None:
-        for changes in (dict(repository='other/burnstrip'), dict(tag='v2.0.0'),
+        for changes in (dict(repository='other/ai-usage-tracker'), dict(tag='v2.0.0'),
                         dict(artifact='other.tar'), dict(size=True), dict(size=0),
                         dict(size=float(len(self.data))), dict(size=2**32),
                         dict(sha256='0' * 64), dict(public_key='untrusted')):

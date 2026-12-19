@@ -4,18 +4,18 @@ from tempfile import TemporaryDirectory
 from unittest import TestCase, skipUnless
 from unittest.mock import Mock, patch
 
-from burnstrip import config, migration, paths
-from burnstrip.providers.openrouter import OpenRouterProvider
-from burnstrip.readings import Readings
+from ai_usage_tracker import config, migration, paths
+from ai_usage_tracker.providers.openrouter import OpenRouterProvider
+from ai_usage_tracker.readings import Readings
 
 
-@skipUnless(os.environ.get('BURNSTRIP_TEST_XVFB') == '1', 'Requires isolated Xvfb')
+@skipUnless(os.environ.get('AI_USAGE_TRACKER_TEST_XVFB') == '1', 'Requires isolated Xvfb')
 class UsageImportTests(TestCase):
     def setUp(self) -> None:
         root = self.enterContext(TemporaryDirectory())
         self.enterContext(patch.dict(os.environ, HOME=root, XDG_STATE_HOME=root + '/state',
                                      XDG_CONFIG_HOME=root + '/config', XDG_CACHE_HOME=root + '/cache'))
-        from burnstrip.desktop import Desktop, Gtk
+        from ai_usage_tracker.desktop import Desktop, Gtk
         self.ok = Gtk.ResponseType.OK
         self.cancel = Gtk.ResponseType.CANCEL
         self.app = Desktop(backend=Mock(), deliver=Mock())
@@ -25,7 +25,7 @@ class UsageImportTests(TestCase):
         self.source = Path(root) / '.local/state/openrouter-lens'
         config.write_document(Path(root) / '.config/openrouter-lens/config.json',
                               {'stale_after_failures': 7}, replace=False)
-        with patch('burnstrip.providers.openrouter._read', side_effect=[
+        with patch('ai_usage_tracker.providers.openrouter._read', side_effect=[
                 {'total_usage': '19', 'total_credits': '80'}, {'usage': '8'}]):
             provider = OpenRouterProvider(lambda _: 'fixture', clock=lambda: 1704110460)
             self.sample = provider.poll({'enabled': True, 'credential_source': 'environment'})
@@ -42,7 +42,7 @@ class UsageImportTests(TestCase):
         dialog.opt_ins['openrouter'].set_active(True)
         dialog.response(self.ok)
         self.assertEqual(config.load_config()['advanced']['stale_after_failures'], 7)
-        with patch.object(self.app.router, 'poll', return_value=self.sample), patch('burnstrip.app.GLib.idle_add') as post:
+        with patch.object(self.app.router, 'poll', return_value=self.sample), patch('ai_usage_tracker.app.GLib.idle_add') as post:
             self.submit.call_args.args[0]()
             finish, sample = post.call_args.args
             finish(sample)
@@ -99,7 +99,7 @@ class UsageImportTests(TestCase):
         self.assertFalse(paths.state_dir().exists())
 
     def test_demo_save_never_migrates(self) -> None:
-        from burnstrip.app import Runtime
+        from ai_usage_tracker.app import Runtime
         demo = Runtime(demo=True)
         self.addCleanup(demo.window.destroy)
         with patch.object(demo.pool, 'submit'), patch.object(migration, 'migrate_settings') as draft:
