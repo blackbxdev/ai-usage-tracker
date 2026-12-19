@@ -190,7 +190,7 @@ class Runtime:
         if not sections:
             sections.append('No active providers. Choose providers in Settings.')
         for key, name in PROVIDERS.items():
-            if key not in self.available:
+            if key not in self.available and (key != 'claude' or self.current['providers']['claude']['enabled']):
                 sections.append(f'{name} integration unavailable in this build.')
         self.details.set_text('\n\n'.join(sections))
         self.strip.hide()

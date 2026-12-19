@@ -6,8 +6,13 @@ def main() -> int:
     from .version import VERSION
     parser = argparse.ArgumentParser(prog='ai-usage-tracker', allow_abbrev=False)
     parser.add_argument('--version', action='version', version=f'AI Usage Tracker {VERSION}')
-    parser.add_argument('--demo', action='store_true', help='Use offline samples and temporary settings')
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument('--demo', action='store_true', help='Use offline samples and temporary settings')
+    modes.add_argument('--claude-statusline', action='store_true', help='Read Claude Code quota from stdin')
     args = parser.parse_args()
+    if args.claude_statusline:
+        from .providers.claude import capture
+        return capture(sys.stdin.buffer)
 
     from gi.repository import GLib
     GLib.set_prgname('dev.blackbx.AIUsageTracker')

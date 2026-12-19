@@ -19,7 +19,7 @@ if os.environ.get('AI_USAGE_TRACKER_TEST_XVFB') == '1':
 class IconConfigTests(unittest.TestCase):
     def test_old_config_and_bad_paths(self) -> None:
         old = validate_config({'version': 1, 'appearance': {'icon_size': 18}})
-        self.assertEqual(old['appearance']['icon_paths'], {'openrouter': None, 'codex': None})
+        self.assertEqual(old['appearance']['icon_paths'], {'openrouter': None, 'codex': None, 'claude': None})
         for value in ('https://example.invalid/icon.png', '//server/icon.png', 'icon.png',
                       '/bad\0.png', '/x.svg', '/dir/../x.png', 1):
             with self.subTest(value=value), self.assertRaises(ConfigError):
@@ -98,7 +98,7 @@ class IconTests(unittest.TestCase):
         dialog.icons.select('openrouter', str(self.custom))
         dialog.response(Gtk.ResponseType.OK)
         self.style = load_config()['appearance']
-        self.assertEqual(self.style['icon_paths'], {'openrouter': str(self.custom), 'codex': None})
+        self.assertEqual(self.style['icon_paths'], {'openrouter': str(self.custom), 'codex': None, 'claude': None})
         values = {'openrouter': StripValue('$42.75', ''), 'codex': StripValue('74%', '')}
         self.assertEqual(StripRenderer().render(values, self.style).tobytes(), draft)
         dialog = self.dialog()

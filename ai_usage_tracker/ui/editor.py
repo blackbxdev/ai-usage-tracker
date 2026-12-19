@@ -6,7 +6,7 @@ from threading import Thread
 from gi.repository import GLib, Gtk
 
 from ..config import ConfigError, validate_config
-from .fields import FIELDS, PROVIDERS, parse_entry, section, snapshot
+from .fields import FIELDS, ORDERS, PROVIDERS, parse_entry, section, snapshot
 from .icon_picker import IconPicker
 from .preview import render
 
@@ -18,7 +18,8 @@ type Migrate = Callable[[], dict]
 
 def populate(widget: Gtk.Widget, value: object) -> None:
     if isinstance(widget, Gtk.ComboBoxText):
-        widget.set_active_id(value[0] if isinstance(value, list) else str(value))
+        widget.set_active_id(next((k for k, v in ORDERS.items() if v == value), value[0])
+                             if isinstance(value, list) else str(value))
     elif isinstance(widget, Gtk.Switch):
         widget.set_active(value)
     else:
@@ -137,7 +138,7 @@ class EditDialog(Gtk.Dialog):
                     if key == 'interval_hours':
                         target[key] = int(active)
                     else:
-                        target[key] = sorted(PROVIDERS, key=lambda p: p != active) if key == 'order' else active
+                        target[key] = ORDERS[active].copy() if key == 'order' else active
                 else:
                     target[key] = parse_entry(key, widget.get_text())
                 if key == 'critical_percent' and target[key] >= target['warning_percent']:
@@ -171,7 +172,7 @@ class EditDialog(Gtk.Dialog):
         if self.loading:
             return
         group = args[-1]
-        if isinstance(group, str) and group in PROVIDERS:
+        if isinstance(group, str) and group in self.buttons:
             self.pending.pop(group, None)
             enabled = self.opt_ins[group].get_active()
             available = self.test_provider is not None or group in self.tests

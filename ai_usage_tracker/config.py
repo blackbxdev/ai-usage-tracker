@@ -40,7 +40,17 @@ class Codex(Provider):
     show_models: bool
 
 
+class Claude(TypedDict):
+    enabled: bool
+    refresh_seconds: int
+    alerts_enabled: bool
+    metric: str
+    warning_percent: float
+    decimals: int
+
+
 class Providers(TypedDict):
+    claude: Claude
     openrouter: OpenRouter
     codex: Codex
 
@@ -83,11 +93,13 @@ def default_config() -> Config:
         'general': {'timezone': 'system', 'time_format': 'system', 'launch_on_login': False,
                     'show_disconnected': True},
         'appearance': {'font_size': 12, 'icon_size': 16, 'icon_gap': 5, 'provider_gap': 12,
-                       'show_icons': True, 'order': ['openrouter', 'codex'], 'highlight_burn': True,
-                       'icon_paths': {'openrouter': None, 'codex': None}},
+                       'show_icons': True, 'order': ['openrouter', 'codex', 'claude'], 'highlight_burn': True,
+                       'icon_paths': {'openrouter': None, 'codex': None, 'claude': None}},
         'notifications': {'enabled': True, 'recovery': True},
         'updates': {'automatic': True, 'notify': True, 'interval_hours': 24},
         'providers': {
+            'claude': {'enabled': False, 'refresh_seconds': 15, 'alerts_enabled': False,
+                       'metric': 'session', 'warning_percent': 20, 'decimals': 0},
             'openrouter': {
                 'enabled': False, 'refresh_seconds': 30, 'alerts_enabled': True,
                 'workspace_id': None, 'credential_source': 'environment',
@@ -110,6 +122,7 @@ _CHOICES: Final = {
     'providers.openrouter.credential_source': ('environment', 'keyring'),
     'providers.codex.credential_source': ('cli',),
     'providers.codex.metric': ('weekly', 'session'),
+    'providers.claude.metric': ('weekly', 'session'),
 }
 _BOUNDS: Final = {'font_size': (1, 128), 'icon_size': (1, 256), 'icon_gap': (0, 256),
                   'provider_gap': (0, 256), 'decimals': (0, 8)}
@@ -141,7 +154,8 @@ def _check(path: str, value: Json, default: Json) -> None:
                 except (ZoneInfoNotFoundError, ValueError, OSError):
                     valid = False
         case 'order':
-            valid = value in (['openrouter', 'codex'], ['codex', 'openrouter'])
+            valid = (isinstance(value, list) and all(isinstance(k, str) for k in value)
+                     and sorted(map(str, value)) in (['codex', 'openrouter'], ['claude', 'codex', 'openrouter']))
         case 'burn_alert_per_minute':
             valid = (isinstance(value, str) and len(value) <= 64
                      and re.fullmatch(r'[0-9]+(?:\.[0-9]+)?', value) and Decimal(value) > 0)
@@ -181,6 +195,8 @@ def validate_config(data: Config | Document) -> Config:
         raise ConfigError('Expected config version 1')
     result = default_config()
     _merge(result, data)
+    if 'claude' not in result['appearance']['order']:
+        result['appearance']['order'].append('claude')
     router = result['providers']['openrouter']
     codex = result['providers']['codex']
     if router['baseline_gap_seconds'] <= router['refresh_seconds']:
