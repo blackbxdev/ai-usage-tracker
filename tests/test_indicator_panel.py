@@ -5,17 +5,17 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-if os.environ.get('BURNSTRIP_TEST_XVFB') != '1':
+if os.environ.get('AI_USAGE_TRACKER_TEST_XVFB') != '1':
     raise unittest.SkipTest('requires isolated Xvfb')
 
 from PIL import Image
 
-from burnstrip.config import default_config
-from burnstrip.contracts import LinkAction, MenuLine, Snapshot, StripValue
-from burnstrip.monitoring import Quota, Window
-from burnstrip.providers.codex import CodexSnapshot
-from burnstrip.ui.indicator import Actions, Indicator
-from burnstrip.ui.strip import StripRenderer
+from ai_usage_tracker.config import default_config
+from ai_usage_tracker.contracts import LinkAction, MenuLine, Snapshot, StripValue
+from ai_usage_tracker.monitoring import Quota, Window
+from ai_usage_tracker.providers.codex import CodexSnapshot
+from ai_usage_tracker.ui.indicator import Actions, Indicator
+from ai_usage_tracker.ui.strip import StripRenderer
 from gi.repository import Gtk
 
 
@@ -170,7 +170,7 @@ class IndicatorTests(unittest.TestCase):
             self.indicator.update({'codex': Snapshot(StripValue(f'{i}%', 'Weekly remaining'))}, self.config)
             names.add(self.panel.path)
         self.assertEqual(len(names), 12)
-        self.assertEqual(self.panel.path.parent, self.root / 'burnstrip')
+        self.assertEqual(self.panel.path.parent, self.root / 'ai-usage-tracker')
         self.assertEqual(self.panel.path.stat().st_mode & 0o777, 0o600)
         self.assertEqual(sum(path.exists() for path in names), 8)
         self.indicator.close()

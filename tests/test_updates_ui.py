@@ -3,13 +3,13 @@ import unittest
 from collections.abc import Callable
 from unittest.mock import patch
 
-if os.environ.get('BURNSTRIP_TEST_XVFB') != '1':
+if os.environ.get('AI_USAGE_TRACKER_TEST_XVFB') != '1':
     raise unittest.SkipTest('requires isolated Xvfb')
 
-from burnstrip.config import default_config
-from burnstrip.ui import SettingsDialog
-from burnstrip.ui.indicator import Actions, Indicator
-from burnstrip.ui.updates import InstallState, UpdateSnapshot
+from ai_usage_tracker.config import default_config
+from ai_usage_tracker.ui import SettingsDialog
+from ai_usage_tracker.ui.indicator import Actions, Indicator
+from ai_usage_tracker.ui.updates import InstallState, UpdateSnapshot
 from gi.repository import Gtk
 from tests.test_indicator_panel import Panel
 
@@ -147,7 +147,7 @@ class UpdatesTests(unittest.TestCase):
         self.config['general'].update(timezone='UTC', time_format='24h')
         # Supply the runtime wave's defaults only on the pre-integration base.
         if 'updates' not in self.config:
-            self.enterContext(patch('burnstrip.config.default_config', side_effect=lambda: {
+            self.enterContext(patch('ai_usage_tracker.config.default_config', side_effect=lambda: {
                 **default_config(), 'updates': dict(automatic=True, notify=True, interval_hours=24)}))
         self.dialog = SettingsDialog(dict(self.config), self.saved.append, updates=self.controller)
         self.addCleanup(self.dialog.destroy)

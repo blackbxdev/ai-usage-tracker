@@ -1,8 +1,0 @@
-[Desktop Entry]
-Type=Application
-Name=Burnstrip
-Comment=Show usage in the desktop panel
-Exec=systemctl --user start burnstrip.service
-Icon=utilities-system-monitor
-Terminal=false
-Categories=Utility;

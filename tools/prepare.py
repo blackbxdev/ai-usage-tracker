@@ -10,17 +10,17 @@ from contextlib import closing
 from http.client import HTTPSConnection
 from pathlib import Path
 
-from burnstrip.updates import keyless, release
-from burnstrip.updates.versions import parse
-from burnstrip.version import VERSION
+from ai_usage_tracker.updates import keyless, release
+from ai_usage_tracker.updates.versions import parse
+from ai_usage_tracker.version import VERSION
 
-REPO = 'blackbxdev/burnstrip'
+REPO = 'blackbxdev/ai-usage-tracker'
 TAG = 'v' + VERSION
 
 
 def api(path: str, data: bytes | None = None, *, upload: bool = False):
     host = 'uploads.github.com' if upload else 'api.github.com'
-    headers = {'Authorization': 'Bearer ' + os.environ['GH_TOKEN'], 'User-Agent': 'Burnstrip',
+    headers = {'Authorization': 'Bearer ' + os.environ['GH_TOKEN'], 'User-Agent': 'AI Usage Tracker',
                'Content-Type': 'application/octet-stream' if upload else 'application/json'}
     with closing(HTTPSConnection(host, timeout=30)) as conn:
         conn.request('GET' if data is None else 'POST', f'/repos/{REPO}/{path}', data, headers)
@@ -88,7 +88,7 @@ def draft(sha: str, archive: bytes, proof: bytes) -> None:
             or record['tag_name'] != TAG or record['assets'] != []):
         raise RuntimeError('Expected new empty draft')
     for suffix, content in (('.json', manifest), ('.sigstore.json', proof), ('', archive)):
-        name = f'burnstrip-{TAG}.tar{suffix}'
+        name = f'ai-usage-tracker-{TAG}.tar{suffix}'
         asset = api(f'releases/{number}/assets?name={name}', content, upload=True)
         if (asset['name'] != name or asset['state'] != 'uploaded' or asset['size'] != len(content)
                 or asset['digest'] != 'sha256:' + hashlib.sha256(content).hexdigest()):

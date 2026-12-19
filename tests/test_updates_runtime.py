@@ -7,8 +7,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from burnstrip import config
-from burnstrip.updates import controller
+from ai_usage_tracker import config
+from ai_usage_tracker.updates import controller
 
 
 class Preferences(unittest.TestCase):
@@ -43,15 +43,15 @@ class Updates(unittest.TestCase):
     def setUp(self) -> None:
         root = self.enterContext(tempfile.TemporaryDirectory())
         self.enterContext(patch.dict(os.environ, XDG_STATE_HOME=root, XDG_CONFIG_HOME=root + '/config'))
-        self.path = Path(root, 'burnstrip/updates.json')
+        self.path = Path(root, 'ai-usage-tracker/updates.json')
         self.now = 1700000000
         self.cfg = config.default_config()
         self.fetch = Mock(return_value=SimpleNamespace(tag='v1.10.0', notes='<b>plain</b>', url='file:///bad'))
         self.notify, self.launch = Mock(), Mock()
         self.enterContext(patch.dict(sys.modules, {
-            'burnstrip.version': SimpleNamespace(VERSION='1.1.0'),
-            'burnstrip.updates.versions': SimpleNamespace(parse=parse),
-            'burnstrip.updates.checker': SimpleNamespace(fetch_latest=self.fetch, UpdateError=Failure),
+            'ai_usage_tracker.version': SimpleNamespace(VERSION='1.1.0'),
+            'ai_usage_tracker.updates.versions': SimpleNamespace(parse=parse),
+            'ai_usage_tracker.updates.checker': SimpleNamespace(fetch_latest=self.fetch, UpdateError=Failure),
         }))
         self.jobs = []
         self.callbacks = []
@@ -100,7 +100,7 @@ class Updates(unittest.TestCase):
         self.finish()
         self.restart()
         self.updates.view_release()
-        self.launch.assert_called_once_with('https://github.com/blackbxdev/burnstrip/releases/tag/v1.10.0')
+        self.launch.assert_called_once_with('https://github.com/blackbxdev/ai-usage-tracker/releases/tag/v1.10.0')
         self.assertEqual(self.path.stat().st_mode & 0o777, 0o600)
         self.assertNotIn('file:', self.path.read_text())
 

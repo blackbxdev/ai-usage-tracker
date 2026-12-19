@@ -13,7 +13,7 @@ sys.path.extend(os.environ.get('PYTHONPATH', '').split(os.pathsep))
 
 class Commands(subprocess.Popen):
     def __init__(self, args, *rest, **options):
-        if args[-1] == 'burnstrip.updates.probe':
+        if args[-1] == 'ai_usage_tracker.updates.probe':
             assert options['env'] == {'HOME': str(home), 'PATH': '/usr/bin:/bin'}
             options['env'].update(os.environ, TEST_DESKTOP='1', PROBE='1')
         if Path(args[0]).name in ('systemctl', 'systemd-run'):
@@ -34,7 +34,7 @@ class LocalGitHub:
         assert host == 'github.com'
 
     def request(self, method, path, headers):
-        assert method == 'GET' and headers == {'User-Agent': 'Burnstrip'}
+        assert method == 'GET' and headers == {'User-Agent': 'AI Usage Tracker'}
         self.path = home / 'assets' / Path(path).name
 
     def getresponse(self):
@@ -81,8 +81,8 @@ if os.environ.get('TEST_DESKTOP'):
             repository.get_typelib_path, 'return_value', str(Path(tmp) / 'AyatanaAppIndicator3-0.1.typelib'))
         gi.Repository = Mock(get_default=Mock(return_value=repository))
         if os.getenv('NOTIFY_SOCKET') and sys.argv[-1] != 'launch':
-            from burnstrip import desktop
-            from burnstrip.providers import openrouter
+            from ai_usage_tracker import desktop
+            from ai_usage_tracker.providers import openrouter
 
             desktop.get_key = lambda source: 'fixture'
             openrouter._read = lambda endpoint, key: {'total_credits': '50', 'total_usage': '7.25', 'usage': '2'}
@@ -110,7 +110,7 @@ if os.environ.get('TEST_DESKTOP'):
 
     def confirm():
         from threading import Thread
-        from burnstrip.updates.helper import Independent, ROOT
+        from ai_usage_tracker.updates.helper import Independent, ROOT
         Thread(target=Independent(ROOT).run, args=(os.getenv('TEST_TARGET', 'v9.0.0'), print), daemon=True).start()
         return False
 

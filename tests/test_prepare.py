@@ -55,7 +55,7 @@ class Prepare(unittest.TestCase):
 
     def test_verified_draft_only(self):
         assets = {}
-        archive = prepare.release.archive({'burnstrip/version.py': f"VERSION = '{TAG[1:]}'\n".encode()})
+        archive = prepare.release.archive({'ai_usage_tracker/version.py': f"VERSION = '{TAG[1:]}'\n".encode()})
         manifest = prepare.release.manifest_bytes(TAG, archive)
 
         def github(path, data=None, *, upload=False):
@@ -79,5 +79,5 @@ class Prepare(unittest.TestCase):
             prepare.prepare('sign')
             os.environ['PROOF'] = Path(os.environ['GITHUB_OUTPUT']).read_text().strip().split('=', 1)[1]
             prepare.prepare('draft')
-        name = f'burnstrip-{TAG}.tar'
+        name = f'ai-usage-tracker-{TAG}.tar'
         self.assertEqual(assets, {name: archive, name + '.json': manifest, name + '.sigstore.json': b'proof'})

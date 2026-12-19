@@ -1,11 +1,11 @@
-"""Run with BURNSTRIP_TEST_XVFB=1 under isolated xvfb-run only."""
+"""Run with AI_USAGE_TRACKER_TEST_XVFB=1 under isolated xvfb-run only."""
 import os
 import unittest
 
-if os.environ.get('BURNSTRIP_TEST_XVFB') != '1':
+if os.environ.get('AI_USAGE_TRACKER_TEST_XVFB') != '1':
     raise unittest.SkipTest('requires isolated Xvfb')
 
-from burnstrip.ui import OnboardingDialog, SettingsDialog
+from ai_usage_tracker.ui import OnboardingDialog, SettingsDialog
 from gi.repository import GLib, Gtk
 
 

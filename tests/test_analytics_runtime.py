@@ -4,17 +4,17 @@ from dataclasses import replace
 from unittest import skipUnless
 from unittest.mock import Mock, patch
 
-from burnstrip.contracts import MenuLine, Snapshot
+from ai_usage_tracker.contracts import MenuLine, Snapshot
 from tests.test_analytics import NOW, router
 from tests.test_architecture_runtime import Isolated
 from tests.test_metrics import reading
 
 
-@skipUnless(os.environ.get('BURNSTRIP_TEST_XVFB') == '1', 'Requires isolated Xvfb')
+@skipUnless(os.environ.get('AI_USAGE_TRACKER_TEST_XVFB') == '1', 'Requires isolated Xvfb')
 class AnalyticsRuntime(Isolated):
     def setUp(self) -> None:
         super().setUp()
-        from burnstrip.desktop import Desktop
+        from ai_usage_tracker.desktop import Desktop
 
         self.data['updates']['automatic'] = False
         self.app = Desktop(backend=Mock(), deliver=self.sent.append)
@@ -32,7 +32,7 @@ class AnalyticsRuntime(Isolated):
             self.pending.append(lambda: deliver(result))
 
         self.enterContext(patch.object(self.app.pool, 'submit', side_effect=lambda worker: worker()))
-        self.enterContext(patch('burnstrip.app.GLib.idle_add', side_effect=enqueue))
+        self.enterContext(patch('ai_usage_tracker.app.GLib.idle_add', side_effect=enqueue))
         self.app.apply(self.data)
         self.flush()
         self.assertIsNotNone(self.history.usage)
@@ -51,7 +51,7 @@ class AnalyticsRuntime(Isolated):
     def test_cached_codex_clock_change_preserves_pending_poll(self) -> None:
         self.app.open_analytics()
         self.data['general'].update(timezone='Asia/Tokyo', time_format='12h')
-        with patch.object(self.history, 'accept') as accept, patch('burnstrip.readings.AlertMonitor.__call__') as alert:
+        with patch.object(self.history, 'accept') as accept, patch('ai_usage_tracker.readings.AlertMonitor.__call__') as alert:
             self.app.apply(self.data)
             menu = self.app.scheduler.views()['codex'].menu
             self.assertIn(MenuLine('Updated: Jan 15 Fri 5:00 PM (Asia/Tokyo)'), menu)
@@ -168,7 +168,7 @@ class AnalyticsRuntime(Isolated):
     def test_key_replacement_keeps_codex_snapshot_and_recovers(self) -> None:
         self.activate_keyring()
         codex = self.app.scheduler.views()['codex']
-        with patch('burnstrip.credentials.save_key') as write:
+        with patch('ai_usage_tracker.credentials.save_key') as write:
             self.submit_key()
         write.assert_called_once_with('sample-only')
         self.assertIsNone(self.app.dialog)
@@ -181,8 +181,8 @@ class AnalyticsRuntime(Isolated):
         self.activate_keyring()
         self.quota.return_value = replace(reading(NOW + 901, 60), menu=self.quota.return_value.menu)
         self.app.scheduler.tick(force=True)
-        with (patch('burnstrip.credentials.save_key') as write,
-              patch('burnstrip.config.save_config', side_effect=OSError) as save):
+        with (patch('ai_usage_tracker.credentials.save_key') as write,
+              patch('ai_usage_tracker.config.save_config', side_effect=OSError) as save):
             self.submit_key()
         write.assert_called_once()
         save.assert_called_once()
@@ -200,8 +200,8 @@ class AnalyticsRuntime(Isolated):
         self.activate_keyring()
         self.app.scheduler.tick(force=True)
         previous = self.history.usage
-        with (patch('burnstrip.credentials.save_key', side_effect=OSError) as write,
-              patch('burnstrip.config.save_config') as save):
+        with (patch('ai_usage_tracker.credentials.save_key', side_effect=OSError) as write,
+              patch('ai_usage_tracker.config.save_config') as save):
             self.submit_key()
         write.assert_called_once()
         save.assert_not_called()
@@ -212,7 +212,7 @@ class AnalyticsRuntime(Isolated):
     def test_inactive_keyring_write_preserves_environment_poll(self) -> None:
         self.app.scheduler.tick(force=True)
         previous = self.history.usage
-        with patch('burnstrip.credentials.save_key') as write, patch('burnstrip.config.save_config', side_effect=OSError):
+        with patch('ai_usage_tracker.credentials.save_key') as write, patch('ai_usage_tracker.config.save_config', side_effect=OSError):
             self.submit_key()
         write.assert_called_once()
         self.assertIs(self.history.usage, previous)

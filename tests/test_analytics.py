@@ -4,13 +4,13 @@ import unittest
 from decimal import Decimal
 from pathlib import Path
 
-from burnstrip.analytics import Analytics, buckets, projected_day
-from burnstrip.config import default_config
-from burnstrip.contracts import Snapshot, StripValue
-from burnstrip.demo import SampleCodex, SampleOpenRouter, demo_config
-from burnstrip.monitoring import Quota, Window
-from burnstrip.providers.codex import CodexSnapshot
-from burnstrip.providers.openrouter import ACTIVITY, DASHBOARD, OpenRouterSnapshot, OpenRouterUsage
+from ai_usage_tracker.analytics import Analytics, buckets, projected_day
+from ai_usage_tracker.config import default_config
+from ai_usage_tracker.contracts import Snapshot, StripValue
+from ai_usage_tracker.demo import SampleCodex, SampleOpenRouter, demo_config
+from ai_usage_tracker.monitoring import Quota, Window
+from ai_usage_tracker.providers.codex import CodexSnapshot
+from ai_usage_tracker.providers.openrouter import ACTIVITY, DASHBOARD, OpenRouterSnapshot, OpenRouterUsage
 
 NOW = 1800000000
 STRIP = StripValue('private', 'private')
@@ -105,9 +105,9 @@ class AnalyticsTests(unittest.TestCase):
             self.assertEqual(demo.codex[-1][1:], expected)
         self.assertFalse(self.path.exists())
 
-    @unittest.skipUnless(os.getenv('BURNSTRIP_TEST_XVFB'), 'requires isolated GTK')
+    @unittest.skipUnless(os.getenv('AI_USAGE_TRACKER_TEST_XVFB'), 'requires isolated GTK')
     def test_reset_labels_follow_window_order_and_missing_reset(self) -> None:
-        from burnstrip.ui.analytics import AnalyticsWindow, Gtk
+        from ai_usage_tracker.ui.analytics import AnalyticsWindow, Gtk
         config = demo_config()
         window = AnalyticsWindow(self.history, config, self.fail)
         self.addCleanup(window.destroy)
@@ -133,9 +133,9 @@ class AnalyticsTests(unittest.TestCase):
             self.history.accept(router(at, 1))
         self.assertFalse(self.path.exists())
 
-    @unittest.skipUnless(os.getenv('BURNSTRIP_TEST_XVFB'), 'requires isolated GTK')
+    @unittest.skipUnless(os.getenv('AI_USAGE_TRACKER_TEST_XVFB'), 'requires isolated GTK')
     def test_window_ranges_and_links(self) -> None:
-        from burnstrip.ui.analytics import AnalyticsWindow, Gtk
+        from ai_usage_tracker.ui.analytics import AnalyticsWindow, Gtk
         opened: list[str] = []
         config = default_config()
         config['general'].update(timezone='America/New_York', time_format='12h')

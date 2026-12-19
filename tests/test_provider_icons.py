@@ -6,13 +6,13 @@ from unittest.mock import patch
 
 from PIL import Image
 
-from burnstrip.config import ConfigError, default_config, load_config, save_config, validate_config
-from burnstrip.paths import config_dir
+from ai_usage_tracker.config import ConfigError, default_config, load_config, save_config, validate_config
+from ai_usage_tracker.paths import config_dir
 
-if os.environ.get('BURNSTRIP_TEST_XVFB') == '1':
-    from burnstrip.ui import SettingsDialog
-    from burnstrip.ui.strip import StripRenderer
-    from burnstrip.contracts import StripValue
+if os.environ.get('AI_USAGE_TRACKER_TEST_XVFB') == '1':
+    from ai_usage_tracker.ui import SettingsDialog
+    from ai_usage_tracker.ui.strip import StripRenderer
+    from ai_usage_tracker.contracts import StripValue
     from gi.repository import Gtk
 
 
@@ -26,7 +26,7 @@ class IconConfigTests(unittest.TestCase):
                 validate_config({'version': 1, 'appearance': {'icon_paths': {'codex': value}}})
 
 
-@unittest.skipUnless(os.environ.get('BURNSTRIP_TEST_XVFB') == '1', 'Requires isolated Xvfb')
+@unittest.skipUnless(os.environ.get('AI_USAGE_TRACKER_TEST_XVFB') == '1', 'Requires isolated Xvfb')
 class IconTests(unittest.TestCase):
     def setUp(self) -> None:
         self.root = Path(self.enterContext(TemporaryDirectory()))

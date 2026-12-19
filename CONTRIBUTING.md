@@ -1,10 +1,10 @@
-# Contributing to Burnstrip
+# Contributing to AI Usage Tracker
 
 Start feature branches from `develop`, the default branch, and submit changes back to `develop`.
 Reserve `main` for stable installations and owner-approved releases.
 Use a separate checkout for development if your desktop launcher runs from an existing checkout.
 The [demo quickstart](README.md#quickstart-try-the-offline-demo) checks out a release tag, not a development branch.
-From a clone where `origin` points to `blackbxdev/burnstrip`, start one change like this:
+From a clone where `origin` points to `blackbxdev/ai-usage-tracker`, start one change like this:
 
 ```sh
 git fetch origin develop
@@ -31,7 +31,7 @@ Run from the repository root:
     XDG_CONFIG_HOME="$root/config" XDG_STATE_HOME="$root/state" \
     XDG_CACHE_HOME="$root/cache" XDG_DATA_HOME="$root/data" XDG_RUNTIME_DIR="$root/runtime" \
     PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=1 GSETTINGS_BACKEND=memory \
-    BURNSTRIP_TEST_XVFB=1 xvfb-run -a /usr/bin/python3 -m unittest discover -q
+    AI_USAGE_TRACKER_TEST_XVFB=1 xvfb-run -a /usr/bin/python3 -m unittest discover -q
 )
 ```
 
@@ -44,13 +44,13 @@ The [offline workflow](.github/workflows/offline.yml) also isolates the test pro
 
 ## Example: add a provider
 
-Start with a synthetic adapter that implements the [provider contract](burnstrip/contracts.py).
+Start with a synthetic adapter that implements the [provider contract](ai_usage_tracker/contracts.py).
 This example exercises the scheduler without changing desktop settings or contacting a service:
 
 ```python
-from burnstrip.contracts import Settings, Snapshot, StripValue
-from burnstrip.registry import Registry
-from burnstrip.scheduler import Scheduler
+from ai_usage_tracker.contracts import Settings, Snapshot, StripValue
+from ai_usage_tracker.registry import Registry
+from ai_usage_tracker.scheduler import Scheduler
 
 
 class SampleQuota:
@@ -70,11 +70,11 @@ assert scheduler.views()['sample'].strip.text == '60%'
 ```
 
 The inline dispatcher and partial settings are for this test only.
-Burnstrip does not discover plugins or accept arbitrary provider names in `config.json`.
+AI Usage Tracker does not discover plugins or accept arbitrary provider names in `config.json`.
 For a desktop provider:
 
-1. Add a bounded adapter in `burnstrip/providers/` and include disabled defaults, validation and ordering in [config.py](burnstrip/config.py).
-2. Register it in [desktop.py](burnstrip/desktop.py) and add opt-in fields, a connection test and synthetic preview data in the UI.
+1. Add a bounded adapter in `ai_usage_tracker/providers/` and include disabled defaults, validation and ordering in [config.py](ai_usage_tracker/config.py).
+2. Register it in [desktop.py](ai_usage_tracker/desktop.py) and add opt-in fields, a connection test and synthetic preview data in the UI.
 3. Return typed metadata for calculations and handle it only after [scheduler acceptance](docs/ARCHITECTURE.md#polling-and-acceptance).
 4. Test disabled behavior, malformed results and timeouts as in [the OpenRouter tests](tests/test_openrouter_adapter.py).
    Cover reconfiguration during a poll as in [the scheduler tests](tests/test_architecture_scheduler.py).
@@ -82,7 +82,7 @@ For a desktop provider:
 ## Submit a pull request
 
 Review `git status -sb` and `git diff`, stage only intended paths, then check `git diff --cached` and `git diff --cached --check`.
-Push your feature branch to your fork or a remote you can write to, then open a draft pull request against Burnstrip's `develop` branch.
+Push your feature branch to your fork or a remote you can write to, then open a draft pull request against AI Usage Tracker's `develop` branch.
 Describe the user-visible change, tests, known limitations and any new provider access or stored data.
 Use synthetic examples, not real logs or desktop captures.
 Document the source and permissions for new artwork in [BRANDING.md](docs/BRANDING.md).
@@ -104,4 +104,4 @@ You retain ownership of your work.
 Submission does not assign your rights or automatically authorize relicensing under different terms.
 Anyone who needs permission from you or another rights holder to use a different license must obtain it separately in writing.
 
-Last verified: 2026-12-17 at `1.2.0` (candidate test prerequisites).
+Last verified: 2026-12-19 at `2.0.0` (source).

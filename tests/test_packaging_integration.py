@@ -7,9 +7,9 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from burnstrip import migration, startup
-from burnstrip.config import ConfigError, default_config, save_config, validate_config
-from burnstrip.paths import config_path, state_dir
+from ai_usage_tracker import migration, startup
+from ai_usage_tracker.config import ConfigError, default_config, save_config, validate_config
+from ai_usage_tracker.paths import config_path, state_dir
 
 
 class IntegrationTests(unittest.TestCase):
@@ -35,20 +35,20 @@ class IntegrationTests(unittest.TestCase):
         root = Path(__file__).resolve().parents[1]
         source = self.root / 'checkout %h with spaces'
         shutil.copytree(root / 'packaging', source / 'packaging')
-        for name in ('install.sh', 'uninstall.sh'):
+        for name in ('install.sh', 'uninstall.sh', 'ai-usage-tracker'):
             shutil.copy2(root / name, source)
-        package = source / 'burnstrip'
+        package = source / 'ai_usage_tracker'
         package.mkdir()
         (package / '__init__.py').touch()
         (package / '__main__.py').write_text('print("synthetic startup")')
-        unit = self.stage / 'config/systemd/user/burnstrip.service'
-        desktop = self.stage / 'data/applications/burnstrip.desktop'
+        unit = self.stage / 'config/systemd/user/ai-usage-tracker.service'
+        desktop = self.stage / 'data/applications/ai-usage-tracker.desktop'
         install = [source / 'install.sh', '--stage', self.stage]
         subprocess.run(install, check=True)
         self.assertIn('Icon=utilities-system-monitor', desktop.read_text().splitlines())
         self.assertFalse(self.calls.exists())
         startup.set_login(True)
-        icon = source / 'assets/burnstrip.png'
+        icon = source / 'assets/ai-usage-tracker.png'
         icon.parent.mkdir()
         icon.write_bytes(b'fixture')
         subprocess.run(install, check=True)
@@ -62,7 +62,7 @@ class IntegrationTests(unittest.TestCase):
         subprocess.run([source / 'uninstall.sh', '--stage', self.stage], check=True)
         self.assertFalse(unit.exists() or desktop.exists())
         self.assertEqual(self.calls.read_text().splitlines(), [
-            '--user enable burnstrip.service', '--user disable burnstrip.service'])
+            '--user enable ai-usage-tracker.service', '--user disable ai-usage-tracker.service'])
 
     def test_non_boolean_cannot_change_login(self) -> None:
         with self.assertRaises(TypeError):
@@ -72,7 +72,7 @@ class IntegrationTests(unittest.TestCase):
     def test_login_errors_are_bounded_and_private(self) -> None:
         for error in (FileNotFoundError(), subprocess.TimeoutExpired('fixture', 5),
                       subprocess.CalledProcessError(1, 'fixture', stderr=b'private')):
-            with patch('burnstrip.startup.subprocess.run', side_effect=error) as run:
+            with patch('ai_usage_tracker.startup.subprocess.run', side_effect=error) as run:
                 with self.assertRaises(RuntimeError) as caught:
                     startup.set_login(True)
                 self.assertNotIn('private', str(caught.exception))

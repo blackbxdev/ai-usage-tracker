@@ -1,8 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-labelledby="title">
-  <title id="title">Burnstrip</title>
-  <rect x="16" y="16" width="480" height="480" rx="116" fill="#191d2b"/>
-  <path fill="#ff633e" d="M132 308C104 238 198 211 174 135C201 147 217 172 222 198C267 155 273 109 259 68C330 110 367 183 334 250C361 241 381 214 385 189C409 240 399 278 372 308Z"/>
-  <path fill="#ffb436" d="M199 308C199 270 263 244 279 189C308 234 303 271 276 308Z"/>
-  <path fill="#ffb436" d="M117 332H385L351 380H83Z"/>
-  <path fill="#fff0bc" d="M149 404H323L300 436H126Z"/>
-</svg>

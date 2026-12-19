@@ -5,9 +5,9 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from burnstrip.config import ConfigError, default_config, load_config, save_config
-from burnstrip.migration import migrate_legacy
-from burnstrip.paths import cache_dir, config_path, state_dir
+from ai_usage_tracker.config import ConfigError, default_config, load_config, save_config
+from ai_usage_tracker.migration import migrate_legacy
+from ai_usage_tracker.paths import cache_dir, config_path, state_dir
 
 
 class FoundationTests(unittest.TestCase):
@@ -23,13 +23,13 @@ class FoundationTests(unittest.TestCase):
         self.state.mkdir(parents=True)
 
     def test_dynamic_paths(self) -> None:
-        self.assertEqual(config_path(), self.home / 'prefs/burnstrip/config.json')
-        self.assertEqual(state_dir(), self.home / 'state/burnstrip')
-        self.assertEqual(cache_dir(), self.home / 'cache/burnstrip')
+        self.assertEqual(config_path(), self.home / 'prefs/ai-usage-tracker/config.json')
+        self.assertEqual(state_dir(), self.home / 'state/ai-usage-tracker')
+        self.assertEqual(cache_dir(), self.home / 'cache/ai-usage-tracker')
         os.environ.update(XDG_CONFIG_HOME='', XDG_STATE_HOME='relative', XDG_CACHE_HOME='')
-        self.assertEqual(config_path(), self.home / '.config/burnstrip/config.json')
-        self.assertEqual(state_dir(), self.home / '.local/state/burnstrip')
-        self.assertEqual(cache_dir(), self.home / '.cache/burnstrip')
+        self.assertEqual(config_path(), self.home / '.config/ai-usage-tracker/config.json')
+        self.assertEqual(state_dir(), self.home / '.local/state/ai-usage-tracker')
+        self.assertEqual(cache_dir(), self.home / '.cache/ai-usage-tracker')
 
     def test_first_load_is_passive(self) -> None:
         self.old.write_text('{"codex_poll_seconds":45}')
