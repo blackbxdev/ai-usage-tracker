@@ -6,7 +6,9 @@ from dataclasses import dataclass
 from decimal import Decimal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-PROVIDERS = {'openrouter': 'OpenRouter', 'codex': 'Codex'}
+PROVIDERS = {'openrouter': 'OpenRouter', 'codex': 'Codex', 'claude': 'Claude'}
+ORDERS = {key: sorted(PROVIDERS, key=lambda p: p != key) for key in PROVIDERS}
+ORDERS.update({key + '-reverse': [first, third, second] for key, (first, second, third) in ORDERS.items()})
 
 
 @dataclass(frozen=True, slots=True)
@@ -55,8 +57,16 @@ FIELDS = {
         'show_models': Field('Show models', 'Include model availability in the menu.', False),
         'decimals': Field('Percentage precision', PRECISION, 0),
     },
+    'claude': {
+        'enabled': COMMON['enabled'],
+        'metric': Field('Allowance remaining', 'Session (5h) or weekly (7d).', 'session', ('session', 'weekly')),
+        'refresh_seconds': Field('Local check interval (s)', 'Read the latest status line without contacting Claude.', 15),
+        'alerts_enabled': Field('Low quota alerts', 'Warn once per window reset. Requires desktop notifications.', False),
+        'warning_percent': Field('Warning (%)', 'Warn at or below this percentage remaining.', 20),
+        'decimals': Field('Percentage precision', PRECISION, 0),
+    },
     'appearance': {
-        'order': Field('First provider', 'Place this provider on the left.', 'openrouter', tuple(PROVIDERS)),
+        'order': Field('Provider order', 'Left to right.', 'openrouter', tuple(ORDERS)),
         'show_icons': Field('Show icons', 'Hide icons to save panel space.', True),
         'font_size': Field('Text size (px)', 'Save 1–128 px. The strip renders text at up to 22 px.', 12),
         'icon_size': Field('Icon size (px)', 'Save 1–256 px. The strip renders icons at up to 22 px.', 16),
@@ -90,7 +100,7 @@ def snapshot(current: dict) -> dict:
     for group, fields in FIELDS.items():
         if group == 'updates' and group not in current:
             continue
-        source = section(current, group)
+        source = current['providers'].get(group, {}) if group in PROVIDERS else current[group]
         target = data['providers'] if group in PROVIDERS else data
         target[group] = {key: source.get(key, field.default) for key, field in fields.items()}
     data['appearance']['order'] = list(current['appearance'].get('order', PROVIDERS))

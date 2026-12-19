@@ -1,0 +1,103 @@
+"""Local Claude Code status line bridge. Never retain the input envelope."""
+
+import json
+from dataclasses import dataclass
+from time import time
+from typing import BinaryIO, Final
+
+from ..config import ConfigError, Document, Json, _unique, load_config, read_document, write_document
+from ..contracts import Settings, Snapshot, StripValue
+from ..paths import state_dir
+
+LIMIT: Final = 65536
+STALE: Final = 900
+WINDOWS: Final = (('five_hour', 'Session (5h)'), ('seven_day', 'Weekly (7d)'))
+
+
+@dataclass(frozen=True, slots=True)
+class Window:
+    used: float
+    reset: int
+
+    @property
+    def left(self) -> float:
+        return 100 - self.used
+
+
+@dataclass(frozen=True, slots=True)
+class Observation:
+    at: float
+    windows: tuple[Window | None, ...]
+
+    def document(self) -> Document:
+        result: Document = {'observed_at': self.at}
+        for (key, _), window in zip(WINDOWS, self.windows):
+            if window:
+                result[key] = {'used_percentage': window.used, 'resets_at': window.reset}
+        return result
+
+    def fresh(self, now: float) -> bool:
+        return 0 <= now - self.at < STALE
+
+    def deadline(self, now: float) -> float:
+        times = [self.at + STALE, *(w.reset for w in self.windows if w)]
+        return min((t for t in times if t > now), default=float('inf'))
+
+
+def parse(data: Json, now: float) -> Observation | None:
+    if not isinstance(data, dict):
+        return None
+    at = data.get('observed_at')
+    if not ((type(at) is int or type(at) is float) and 0 < at <= now):
+        return None
+    windows: list[Window | None] = []
+    for key, _ in WINDOWS:
+        window = None
+        item = data.get(key)
+        if isinstance(item, dict):
+            used, reset = item.get('used_percentage'), item.get('resets_at')
+            if ((type(used) is int or type(used) is float) and 0 <= used <= 100
+                    and type(reset) is int and at < reset < 100_000_000_000):
+                window = Window(float(used), reset)
+        windows.append(window)
+    return Observation(float(at), tuple(windows)) if any(windows) else None
+
+
+def capture(stream: BinaryIO) -> int:
+    try:
+        raw = stream.read(LIMIT + 1)
+        if len(raw) > LIMIT:
+            return 1
+        if not load_config()['providers']['claude']['enabled']:
+            return 0
+        payload = json.loads(raw.decode('utf-8'), object_pairs_hook=_unique)
+        limits = payload.get('rate_limits') if isinstance(payload, dict) else None
+        if not isinstance(limits, dict):
+            return 0
+        now = time()
+        sample = parse({**limits, 'observed_at': now}, now)
+        if sample:
+            write_document(state_dir() / 'claude.json', sample.document(), replace=True)
+            print(' · '.join(f'{name} {w.left:g}% left' for (_, name), w in zip(WINDOWS, sample.windows) if w))
+        return 0
+    except (OSError, ValueError, RecursionError):
+        return 1
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ClaudeSnapshot(Snapshot):
+    observation: Observation | None
+
+
+class ClaudeProvider:
+    provider_id = 'claude'
+    placeholder = StripValue('--%', 'Waiting for Claude Code')
+
+    def poll(self, settings: Settings) -> ClaudeSnapshot:
+        try:
+            observation = parse(read_document(state_dir() / 'claude.json'), time())
+            if not observation:
+                raise ConfigError('Invalid Claude observation')
+        except FileNotFoundError:
+            observation = None
+        return ClaudeSnapshot(self.placeholder, observation=observation)

@@ -147,7 +147,7 @@ class AnalyticsTests(unittest.TestCase):
         self.history.accept(router(NOW, 2))
         self.history.accept(codex())
         window.refresh(config)
-        self.assertEqual(window.tabs.get_n_pages(), 3)
+        self.assertEqual(window.tabs.get_n_pages(), 4)
         router_widgets = window.pages[1].get_children()
         self.assertIn('Last provider reading · Jan 15 Fri 3:00 AM',
                       [w.get_text() for w in router_widgets if isinstance(w, Gtk.Label)])
