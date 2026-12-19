@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from ..config import Config, ConfigError, read_document, write_document
+from ..config import Config, ConfigError, Document, read_document, write_document
 from ..contracts import MenuLine, StripValue
 from ..notifications import Alert
 from ..providers.claude import ClaudeSnapshot, Observation, WINDOWS, parse
@@ -37,6 +37,8 @@ class ClaudeHistory:
     def __init__(self, path: Path | None):
         self.path = path
         self.rows: list[Observation] = []
+        self.low_resets: dict[str, set[int]] = {key: set() for key, _ in WINDOWS}
+        self.legacy = False
         self.current: Observation | None = None
         self.warning = ''
         self.loaded = False
@@ -46,7 +48,21 @@ class ClaudeHistory:
         if not self.path:
             return
         try:
-            rows = read_document(self.path).get('observations')
+            saved = read_document(self.path)
+            self.legacy = 'low_resets' not in saved
+            resets = saved.get('low_resets', {})
+            if not isinstance(resets, dict):
+                raise ConfigError('Invalid Claude resets')
+            for key, active in self.low_resets.items():
+                values = resets.get(key, [])
+                if not isinstance(values, list):
+                    raise ConfigError('Invalid Claude reset list')
+                for reset in values:
+                    if type(reset) is not int or not 0 < reset < 100_000_000_000:
+                        raise ConfigError('Invalid Claude reset')
+                    if reset > now:
+                        active.add(reset)
+            rows = saved.get('observations')
             if not isinstance(rows, list):
                 raise ConfigError('Invalid observations')
             for item in rows:
@@ -70,12 +86,19 @@ class ClaudeHistory:
         if not sample or not sample.fresh(now) or (self.rows and self.rows[-1].at >= sample.at):
             return []
         threshold = settings['warning_percent']
+        if self.legacy:
+            for row in self.rows:
+                for (key, _), window in zip(WINDOWS, row.windows):
+                    if window and window.left <= threshold and window.reset > now:
+                        self.low_resets[key].add(window.reset)
+            self.legacy = False
         alerts = []
-        for i, ((_, name), window) in enumerate(zip(WINDOWS, sample.windows)):
+        for (key, name), window in zip(WINDOWS, sample.windows):
+            active = self.low_resets[key] = {reset for reset in self.low_resets[key] if reset > now}
             if not window or window.reset <= now or window.left > threshold:
                 continue
-            if not any(old and old.reset == window.reset and old.left <= threshold
-                       for old in (row.windows[i] for row in reversed(self.rows))):
+            if window.reset not in active:
+                active.add(window.reset)
                 alerts.append(Alert(f'Claude: {name} low', f'{window.left:g}% remaining.'))
         if not any(w and w.reset > now for w in sample.windows):
             return []
@@ -83,7 +106,11 @@ class ClaudeHistory:
         if not self.path or self.warning:
             return []
         try:
-            write_document(self.path, {'observations': [row.document() for row in self.rows]}, replace=True)
+            saved: Document = {
+                'observations': [row.document() for row in self.rows],
+                'low_resets': {key: [reset for reset in sorted(values)] for key, values in self.low_resets.items()},
+            }
+            write_document(self.path, saved, replace=True)
         except (OSError, ConfigError):
             self.warning = 'Cannot save Claude history · alerts paused'
             return []

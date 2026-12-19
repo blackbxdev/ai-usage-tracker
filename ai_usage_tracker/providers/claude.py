@@ -1,6 +1,8 @@
 """Local Claude Code status line bridge. Never retain the input envelope."""
 
+import fcntl
 import json
+import os
 from dataclasses import dataclass
 from time import time
 from typing import BinaryIO, Final
@@ -63,6 +65,26 @@ def parse(data: Json, now: float) -> Observation | None:
     return Observation(float(at), tuple(windows)) if any(windows) else None
 
 
+def _publish(sample: Observation) -> None:
+    path = state_dir() / 'claude.json'
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    directory = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        fcntl.flock(directory, fcntl.LOCK_EX)
+        now = time()
+        try:
+            previous = parse(read_document(path), now)
+        except (FileNotFoundError, ConfigError):
+            previous = None
+        if previous:
+            active = tuple(w if w and w.reset > now else None for w in previous.windows)
+            if previous.at >= sample.at or active == sample.windows:
+                return
+        write_document(path, sample.document(), replace=True)
+    finally:
+        os.close(directory)
+
+
 def capture(stream: BinaryIO) -> int:
     try:
         raw = stream.read(LIMIT + 1)
@@ -77,7 +99,7 @@ def capture(stream: BinaryIO) -> int:
         now = time()
         sample = parse({**limits, 'observed_at': now}, now)
         if sample:
-            write_document(state_dir() / 'claude.json', sample.document(), replace=True)
+            _publish(sample)
             print(' · '.join(f'{name} {w.left:g}% left' for (_, name), w in zip(WINDOWS, sample.windows) if w))
         return 0
     except (OSError, ValueError, RecursionError):

@@ -40,8 +40,8 @@ def setup(parent: Gtk.Window) -> None:
         row.add(button)
         box.add(row)
     box.add(Gtk.Label(xalign=0, label=(
-        'After a normal response, check Analytics → Claude. No activity for 15 min\n'
-        'marks readings stale. To stop, disable Claude and restore your status line.\n'
+        'Check Analytics → Claude after a response. Unchanged limits go stale in 15 min.\n'
+        'To stop, disable Claude and restore your status line.\n'
         'Before switching accounts, quit and move claude.json and claude-history.json\n'
         'out of the tracker state folder. No account identities are recorded.')))
     dialog.connect('response', lambda *_: dialog.destroy())

@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from ai_usage_tracker.config import save_config, validate_config
+from ai_usage_tracker.config import save_config, validate_config, write_document
 from ai_usage_tracker.paths import state_dir
 from ai_usage_tracker.analytics.claude import ClaudeHistory, display
 from ai_usage_tracker.providers.claude import Observation, Window, ClaudeProvider
@@ -52,6 +52,59 @@ class ClaudeTests(unittest.TestCase):
                     self.payload.replace('92.5', '101'), self.payload.replace('92.5', '-1')):
             self.assertNotIn('PRIVATE', self.invoke(bad).stderr)
             self.assertEqual(self.path.read_bytes(), original)
+
+    def test_repeated_cli_output_preserves_stale_observation_and_history(self):
+        self.config['providers']['claude'].update(enabled=True, alerts_enabled=True)
+        save_config(self.config)
+        first = self.invoke(self.payload)
+        self.assertIn('7.5%', first.stdout)
+        original = json.loads(self.path.read_bytes())
+        original['observed_at'] -= 901
+        write_document(self.path, original, replace=True)
+        history = ClaudeHistory(state_dir() / 'claude-history.json')
+        provider = ClaudeProvider()
+        sample = provider.poll({}).observation
+        self.assertEqual(len(history.accept(sample, self.config, original['observed_at'])), 1)
+        replay = self.payload.replace('PRIVATE', 'OTHER').replace('92.5', '92.50')
+        repeated = self.invoke(replay)
+        self.assertEqual((repeated.returncode, repeated.stdout, repeated.stderr), (0, first.stdout, ''))
+        current = provider.poll({}).observation
+        self.assertEqual(current, sample)
+        self.assertIn('Stale', display(current, self.config, time.time()).menu[0].text)
+        self.assertFalse(history.accept(current, self.config, time.time()))
+        self.assertEqual(history.rows, [sample])
+        changed = self.payload.replace('92.5', '93')
+        for text in (changed, changed.replace(str(self.reset), str(self.reset + 600))):
+            self.assertEqual(self.invoke(text).returncode, 0)
+            current = provider.poll({}).observation
+            history.accept(current, self.config, time.time())
+            self.assertTrue(current and current.fresh(time.time()))
+        self.assertEqual(len(history.rows), 3)
+        self.assertNotIn('PRIVATE', self.path.read_text())
+
+    def test_weekly_suppression_survives_eviction_and_restart(self):
+        self.config['providers']['claude'].update(enabled=True, alerts_enabled=True)
+        path = state_dir() / 'claude-history.json'
+        weekly = Observation(1000, (None, Window(95, 6000)))
+        session = [Observation(t, (Window(t % 50, 5000), None)) for t in range(1001, 3001)]
+        for legacy in (False, True):
+            with self.subTest(legacy=legacy):
+                path.unlink(missing_ok=True)
+                history = ClaudeHistory(path)
+                if legacy:
+                    write_document(path, {'observations': [weekly.document()]}, replace=True)
+                    history.load(1000)
+                else:
+                    self.assertEqual(len(history.accept(weekly, self.config, 1000)), 1)
+                history.rows.extend(session[:-1])
+                self.assertFalse(history.accept(session[-1], self.config, 3000))
+                self.assertEqual(history.rows, session)
+                restarted = ClaudeHistory(path)
+                again = Observation(3001, (None, Window(96, 6000)))
+                self.assertFalse(restarted.accept(again, self.config, 3001))
+                renewed = Observation(6001, (None, Window(96, 9000)))
+                self.assertEqual(len(restarted.accept(renewed, self.config, 6001)), 1)
+                self.assertEqual(path.stat().st_mode & 0o777, 0o600)
 
     def test_expiry_and_stale(self):
         sample = Observation(1000, (Window(100, 1010), Window(0, 3000)))

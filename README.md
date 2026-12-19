@@ -103,10 +103,13 @@ The [helper](ai_usage_tracker/providers/claude.py) accepts up to 64 KiB on stdin
 Only valid 5-hour and 7-day percentages, reset times and the local observation time go to `claude.json` in `$XDG_STATE_HOME/ai-usage-tracker` (normally `~/.local/state/ai-usage-tracker`).
 The panel checks that file every 15 seconds by default, without sending requests.
 Refresh cannot force a new response.
-The selected window shows `--%` while waiting, if missing, after its reset or after 15 minutes without a new observation.
+The observation time tracks the last change to the available quota windows, percentages or reset times.
+If Claude Code sends the same limits again, the helper still prints them but does not refresh the timestamp or add history.
+The selected window shows `--%` while waiting, if missing, after its reset or after 15 minutes without a change, even if you keep working.
 The menu shows local times and labels stale values.
 [Claude history](ai_usage_tracker/analytics/claude.py) keeps up to 2,000 observations from the last 30 days on save in `claude-history.json` and shows the latest 100 in range.
 Optional alerts check both windows and suppress repeats for the same reset.
+The history file stores active low-quota reset times separately from observations so suppression survives restarts and removal of older rows.
 
 To opt out, disable Claude, save and remove just the added `statusLine` or wrapper.
 Before switching accounts, close Claude Code sessions, disable monitoring and quit the tracker.
