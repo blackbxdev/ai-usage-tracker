@@ -153,9 +153,17 @@ class Desktop(Runtime):
         self.analytics.invalidate('openrouter')
         self._refresh_views()
 
+    def _monitor_claude(self, enabled: bool) -> None:
+        saved = config.load_config()
+        if self.closed or saved != self.current:
+            raise config.ConfigError('Reopen settings before connecting')
+        saved['providers']['claude']['enabled'] = enabled
+        self.apply(saved)
+
     def _onboard(self) -> OnboardingDialog:
         dialog = OnboardingDialog(dict(self.current), lambda data: self.apply(data, import_usage=dialog.imported),
                                   {}, test_provider=self.test_provider, save_key=self._save_key, migrate=migrate)
+        dialog.bind_claude(self._monitor_claude)
         return dialog
 
     def settings(self) -> SettingsDialog:
@@ -163,6 +171,7 @@ class Desktop(Runtime):
             dialog = SettingsDialog(dict(self.current), lambda data: self.apply(data, import_usage=dialog.imported),
                                     test_provider=self.test_provider, save_key=self._save_key, migrate=migrate,
                                     updates=self.updates, installer=self.installer)
+            dialog.bind_claude(self._monitor_claude)
             self.dialog = dialog
             self.dialog.connect('destroy', self._dialog_closed)
             self.dialog.show_all()

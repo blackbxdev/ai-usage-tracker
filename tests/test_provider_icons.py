@@ -1,5 +1,6 @@
 import os
 import unittest
+from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
@@ -11,6 +12,7 @@ from ai_usage_tracker.paths import config_dir
 
 if os.environ.get('AI_USAGE_TRACKER_TEST_XVFB') == '1':
     from ai_usage_tracker.ui import SettingsDialog
+    from ai_usage_tracker.ui.icons import resolve_icon
     from ai_usage_tracker.ui.strip import StripRenderer
     from ai_usage_tracker.contracts import StripValue
     from gi.repository import Gtk
@@ -46,6 +48,42 @@ class IconTests(unittest.TestCase):
         dialog.show_all()
         dialog.stack.set_visible_child_name('appearance')
         return dialog
+
+    def test_claude_favicon_survives_release_staging(self) -> None:
+        from ai_usage_tracker.updates.release import archive
+        from ai_usage_tracker.updates.verification import _stage
+
+        files = {str(p): p.read_bytes() for p in Path('assets/providers').glob('*.png')}
+        _stage(bytearray(archive(files)), self.root)
+        with Image.open(self.root / 'assets/providers/claude.png') as mark:
+            self.assertEqual(mark.size, (48, 48))
+            self.assertEqual(sha256(mark.tobytes()).hexdigest(),
+                             'cba73f1cbb418e4be515c0aa49de68e0047a5426a63d4c048e8140643e2cd448')
+            expected = mark.resize((16, 16), Image.Resampling.LANCZOS)
+        self.assertEqual(self.panel('claude').crop((0, 3, 16, 19)), expected)
+
+    def test_missing_claude_asset_uses_generic_fallback(self) -> None:
+        self.assertEqual(resolve_icon('claude', None, None, 16), resolve_icon('codex', None, None, 16))
+
+    def test_claude_preview_and_panel_restore_default_after_custom_icon(self) -> None:
+        config = default_config()
+        config['providers']['claude']['enabled'] = True
+        save_config(config)
+        dialog = self.dialog()
+        original = dialog.preview.get_pixbuf().get_pixels()
+        panel = self.panel('claude')
+        dialog.icons.select('claude', str(self.custom))
+        self.assertNotEqual(dialog.preview.get_pixbuf().get_pixels(), original)
+        dialog.response(Gtk.ResponseType.OK)
+        self.style = load_config()['appearance']
+        self.assertEqual(self.panel('claude').getpixel((8, 11)), (255, 0, 0, 255))
+        dialog = self.dialog()
+        dialog.icons.reset['claude'].clicked()
+        self.assertEqual(dialog.preview.get_pixbuf().get_pixels(), original)
+        dialog.response(Gtk.ResponseType.OK)
+        self.style = load_config()['appearance']
+        self.assertEqual(self.panel('claude'), panel)
+        self.assertTrue(self.custom.exists())
 
     def test_priority_and_fallback(self) -> None:
         original = self.panel().tobytes()

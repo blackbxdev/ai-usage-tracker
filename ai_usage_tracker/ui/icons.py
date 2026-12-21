@@ -60,8 +60,5 @@ def resolve_icon(key: str, selected: str | None, bundled: Path | None, size: int
         if image is not None:
             return image, 'Built-in'
     image = Image.new('RGBA', (size, size))
-    if key == 'claude':
-        ImageDraw.Draw(image).arc((0, 0, size - 1, size - 1), 40, 320, fill='#ef986f', width=max(1, size // 4))
-        return image, 'Built-in'
     ImageDraw.Draw(image).ellipse((0, 0, size - 1, size - 1), outline='white', width=max(1, size // 6))
     return image, 'Fallback'

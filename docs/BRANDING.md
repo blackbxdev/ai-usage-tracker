@@ -18,12 +18,16 @@ The CI badge links to workflow runs and does not assert a build result.
 
 ## Provider favicons and author credit
 
-AI Usage Tracker bundles two third-party favicons to identify readings in the panel and settings preview:
+AI Usage Tracker bundles three third-party favicons to identify readings in the panel and settings preview offline:
 
 - [balance.png](../assets/providers/balance.png) shows the OpenRouter mark, which belongs to [OpenRouter](https://openrouter.ai/brand).
 - [quota.png](../assets/providers/quota.png) shows the OpenAI mark for Codex, which belongs to [OpenAI](https://openai.com/brand/).
+- [claude.png](../assets/providers/claude.png) shows Anthropic's corporate mark for Claude.
+  It preserves the 48 × 48 RGBA frame from [Anthropic's favicon](https://www.anthropic.com/favicon.ico) without cropping or recoloring.
+  Source ICO SHA-256: `45fa55283b0671b71451d4e067932e3d4ae57eeb7b59582c4c3c1ab21558b0a4`.
 
-AI Usage Tracker is an independent project, not affiliated with or endorsed by OpenRouter or OpenAI.
+Anthropic, Claude and the Anthropic mark are trademarks of Anthropic, PBC.
+AI Usage Tracker is an independent project, not affiliated with or endorsed by OpenRouter, OpenAI or Anthropic.
 AI Usage Tracker's [PolyForm Shield license](../LICENSE) grants no rights to use or redistribute these favicons.
 Check each owner's terms before reusing the artwork.
 
@@ -38,7 +42,7 @@ The [icon picker](../ai_usage_tracker/ui/icon_picker.py) changes the panel and p
 For each provider, AI Usage Tracker [tries these sources in order](../ai_usage_tracker/ui/icons.py) and uses the first readable, valid image:
 
 1. **Custom:** the PNG selected under **Settings → Appearance → Provider icons**.
-2. **Local default:** `openrouter.png` or `codex.png` in the `icons/` subdirectory of the [AI Usage Tracker configuration directory](../ai_usage_tracker/paths.py), normally `~/.config/ai-usage-tracker/icons/`.
+2. **Local default:** `openrouter.png`, `codex.png` or `claude.png` in the `icons/` subdirectory of the [AI Usage Tracker configuration directory](../ai_usage_tracker/paths.py), normally `~/.config/ai-usage-tracker/icons/`.
 3. **Built-in:** the bundled favicon for that provider.
 
 If none loads, AI Usage Tracker draws a white ring.
@@ -60,4 +64,4 @@ This guidance does not change the software license or limit uses permitted by la
 
 Provider names belong to their respective rights holders.
 
-Last verified: 2026-12-19 at `2.0.0` (source).
+Last verified: 2026-12-19 at `d4f8d52` with the Claude favicon change.
