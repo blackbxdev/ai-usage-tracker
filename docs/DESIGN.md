@@ -7,6 +7,8 @@ The [launcher icon](BRANDING.md) is separate from this image.
 
 With the [bundled favicons](BRANDING.md#provider-favicons-and-author-credit), the [demo](../ai_usage_tracker/demo.py) shows `$42.75` beside the OpenRouter mark and `74%` beside the OpenAI mark for Codex.
 The dollar value is the balance; the percentage is allowance remaining for the selected weekly or session window.
+In normal mode, connecting Claude adds a separate remaining percentage beside the Anthropic mark.
+The [defaults](../ai_usage_tracker/config.py) select weekly for Codex and session for Claude.
 
 | Element | Default |
 | --- | --- |
@@ -25,12 +27,13 @@ Desktop scaling and font fallback can change the apparent size.
 - Pending readings show `$--.--` or `--%` when disconnected providers are visible.
 - A persistent failure shows `!` for the affected provider only, or hides it when disconnected providers are hidden.
 - With no visible readings, the panel shows three bars and keeps the settings menu available.
-  The [settings preview](../ai_usage_tracker/ui/preview.py) instead shows both sample readings when neither provider is enabled.
+  The [settings preview](../ai_usage_tracker/ui/preview.py) shows OpenRouter and Codex samples when all providers are off and includes Claude only when enabled.
+- [Claude](../ai_usage_tracker/analytics/claude.py) shows `--%` while waiting, when the selected window is missing or expired, or when the observation is stale.
 - When enabled, amber balance text (`#f6d32d`) marks a rate at or above the configured threshold, independently of notification delivery.
 
 The [GTK menu](../ai_usage_tracker/ui/indicator.py) names providers and publishes an accessible description alongside the image.
-Keep units and the selected Codex window explicit so readers do not have to infer meaning from color or the icon.
+Keep units and the selected Codex and Claude windows explicit so readers do not have to infer meaning from color or the icon.
 Update and reset times follow the selected time zone and system, 12-hour or 24-hour format ([readings.py](../ai_usage_tracker/readings.py)).
 Check layout changes with [synthetic panel tests](../tests/test_indicator_panel.py).
 
-Last verified: 2026-12-19 at `2.0.0` (source).
+Last verified: 2026-12-21 at `a19b0ca`.

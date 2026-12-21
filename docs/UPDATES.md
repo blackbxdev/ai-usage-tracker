@@ -3,6 +3,15 @@
 Checkout upgrades are manual.
 See the [fresh install and update commands](../README.md#install-update-or-uninstall).
 
+### Claude Code connections in 2.1.2
+
+Keep an existing connection when updating the same checkout or applying a managed upgrade.
+The [status line command](../ai_usage_tracker/claude_setup.py) uses the checkout location for manual installs and `current` for managed releases.
+Before moving a checkout, switching installation types or uninstalling, [disconnect Claude](../README.md#disconnect-or-switch-accounts) while the original installation is available.
+Check any forwarding script you maintain yourself for old paths.
+After switching, reconnect from the new installation and check [Claude Analytics](ANALYTICS.md#claude) after a response.
+The [Claude permission prompt](../README.md#if-claude-settings-allow-group-writes) concerns Claude Code settings only, not the launcher or managed update dependencies.
+
 ## One-time switch from Burnstrip
 
 There is no bridge release or automatic upgrade from Burnstrip.
@@ -101,7 +110,7 @@ The tab shows the retry time without a background error notification.
 ### Privacy and release selection
 
 The [checker](../ai_usage_tracker/updates/checker.py) makes only an unauthenticated HTTPS `GET` to `https://api.github.com/repos/blackbxdev/ai-usage-tracker/releases/latest`.
-GitHub receives the network request even if both providers are off.
+GitHub receives the network request even if all providers are off.
 The user agent is `AI Usage Tracker`, with no installed version, credentials, tracking identifiers, provider settings or usage data in the request.
 The checker uses a five-second socket timeout, rejects redirects and rejects response bodies over 256 KiB.
 Demo mode omits the Updates tab, makes no update requests and writes no update state or preferences.
@@ -118,9 +127,13 @@ AI Usage Tracker ignores malformed state and adjusts future check timestamps if 
 If the cache cannot be saved, choices and notification suppression may not survive a restart.
 See [Security and privacy](../SECURITY.md) for existing data locations.
 
-## Maintainer checklist for v2.0.0
+<a id="maintainer-checklist-for-v200"></a>
 
-- [ ] Confirm `VERSION = '2.0.0'` in `ai_usage_tracker/version.py` and derive the expected tag `v2.0.0` by adding `v` once.
+## Maintainer checklist for v2.1.2
+
+- [ ] Confirm `VERSION = '2.1.2'` in [version.py](../ai_usage_tracker/version.py) and derive the expected tag `v2.1.2` by adding `v` once.
+- [ ] Compare the Claude connection, permission and Analytics screenshots with the candidate using synthetic data.
+- [ ] Test both permission choices, custom status lines and an existing connection in a temporary home.
 - [ ] Check the installed version without Git or a `.git` directory and reconcile version references, install examples and privacy disclosures with the candidate.
 - [ ] Cross-review the checker, runtime, UI, tests and documentation against the same candidate.
 - [ ] Use fake time and transport to test stable ordering, invalid responses, rate limits, scheduling, restart suppression, reminder expiry, mute and demo isolation.
@@ -282,12 +295,12 @@ On the isolated signing machine use a reviewed, clean checkout of the exact appr
 Use a new output directory outside the checkout and enter the passphrase at the prompt.
 
 ```sh
-/usr/bin/python3 -EsB -m ai_usage_tracker.updates.release v2.0.0 /offline/ai-usage-tracker-keys/release.pem /offline/out-v2.0.0
+/usr/bin/python3 -EsB -m ai_usage_tracker.updates.release v2.1.2 /offline/ai-usage-tracker-keys/release.pem /offline/out-v2.1.2
 ```
 
 Substitute the actual tag and paths.
 The [signer](../ai_usage_tracker/updates/release.py) builds sorted USTAR from Git blobs, signs the exact manifest, checks the written files and prints the raw public key in hex.
-Compare it with the independently distributed pin before transferring only `ai-usage-tracker-v2.0.0.tar`, `ai-usage-tracker-v2.0.0.tar.json` and `ai-usage-tracker-v2.0.0.tar.sig` for owner-approved publication on that stable release.
+Compare it with the independently distributed pin before transferring only `ai-usage-tracker-v2.1.2.tar`, `ai-usage-tracker-v2.1.2.tar.json` and `ai-usage-tracker-v2.1.2.tar.sig` for owner-approved publication on that stable release.
 Do not sign releases requiring incompatible data migrations: rollback restores code only.
 
 ### Installation and recovery
@@ -392,4 +405,4 @@ Use synthetic fixtures, temporary homes, fake time, transport, signature results
 | Restart failure, wrong reported version or health timeout | Restore the previous target and verify the old version starts. |
 | Rollback restart also fails | Stop, retain recovery files and report manual recovery without exposing secrets. |
 
-Last verified: 2026-12-19 at `2.0.0` (source).
+Last verified: 2026-12-21 at `2.1.2`.

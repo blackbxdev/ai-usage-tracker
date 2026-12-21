@@ -9,7 +9,7 @@ Check each provider's update age before relying on a balance or allowance.
 After a failed refresh, history can still show the last known reading.
 Choose **Refresh Now** in the panel menu to retry.
 
-![Overview showing one day of account spending, estimated runway and both Codex reset countdowns](../assets/showcase/analytics-overview.png)
+![Overview showing OpenRouter spending, estimated runway and Codex reset countdowns](../assets/showcase/analytics-overview.png)
 
 The [range selector](../ai_usage_tracker/ui/analytics.py) applies across tabs: **Last hour**, **Last 6 hours**, **Last 24 hours** (default), **Last 7 days** or **Last 30 days**.
 Hover over a bar or point to read its value and time, or focus the [chart](../ai_usage_tracker/ui/chart.py) and use **←** and **→**.
@@ -18,7 +18,7 @@ When a Codex forecast appears, **End** selects the forecast endpoint rather than
 Under **Settings → General**, choose **Time zone** and **Clock** (`system`, `12h` or `24h`).
 The [display settings](../ai_usage_tracker/readings.py) change how you see times, such as `Dec 18 Fri 3:30 PM` or `Dec 18 Fri 15:30`, without changing stored timestamps.
 
-**Coverage** counts the time between comparable readings as a share of the selected past range.
+For OpenRouter and Codex, **Coverage** counts the time between comparable readings as a share of the selected past range.
 AI Usage Tracker keeps the latest sample in each 15-minute interval and uses its actual timestamp.
 A single reading covers no elapsed time.
 Missing intervals and breaks reduce coverage, even if the latest reading is fresh.
@@ -26,7 +26,7 @@ See [local history and cache compatibility](../SECURITY.md#what-stays-on-your-co
 
 ## OpenRouter
 
-![Spend bars for $8.63 of account usage versus $9.27 in the prior day, with current key totals below](../assets/showcase/analytics-openrouter.png)
+![OpenRouter spend bars with account usage and current key totals](../assets/showcase/analytics-openrouter.png)
 
 - **Spend** (default) shows dollars spent between adjacent readings of cumulative account usage.
 - **Balance** shows the account balance in dollars at each reading.
@@ -52,7 +52,7 @@ A credit adjustment starts a new period.
 
 ## Codex
 
-![Session chart with a reset gap, 46% remaining and a dashed projection to 10% at reset](../assets/showcase/analytics-codex.png)
+![Codex session allowance chart with remaining percentage and reset information](../assets/showcase/analytics-codex.png)
 
 Choose **Session** (5 hours) or **Weekly** (7 days) to see the percentage remaining on a 0–100% scale.
 A rise in allowance, a detected reset or missing data breaks the line.
@@ -60,8 +60,8 @@ A rise in allowance, a detected reset or missing data breaks the line.
 Zero means none remain; unavailable means AI Usage Tracker has no valid current count.
 
 **Sustainable / h** divides the remaining percentage points by the hours until the scheduled reset.
-In this example, 46% left with two hours to go allows 23 points per hour.
-The observed pace was 18 points per hour, so the dashed line estimates 10% left just before reset.
+For example, 46% left with two hours to go allows 23 points per hour.
+At an observed pace of 18 points per hour, the projection would reach 10% just before reset if it spans those two hours.
 
 The [forecast](../ai_usage_tracker/analytics/metrics.py) needs an identified account, a valid future reset and a reading no more than 15 minutes old.
 It needs at least five consecutive readings under the same reset, with at least three decreases totaling at least three percentage points.
@@ -70,4 +70,20 @@ After a reset or interruption, the sustainable rate can return before enough his
 The dashed line stops at zero, the reset or the length of the observed run, whichever comes first.
 It can extend beyond the selected history but never counts toward coverage.
 
-Last verified: 2026-12-19 at `2.0.0` (source).
+## Claude
+
+After [connecting Claude Code](../README.md#claude-subscription), open the **Claude** tab rather than Overview.
+Check the observation time and each reported window: **Session (5h)** and **Weekly (7d)**.
+The [history list](../ai_usage_tracker/ui/analytics.py) shows up to 100 recent observations in the selected range, newest first.
+Each percentage shows what remained at that time, not a forecast or a spending total.
+
+![Claude Analytics showing session and weekly limits, reset times and a list of past observations](../assets/showcase/analytics-claude.png)
+
+**Refresh Now** checks the local file, not Claude's servers.
+Identical limits do not advance the [observation time](../ai_usage_tracker/providers/claude.py).
+After 15 minutes without a change, the last known value is stale even if you kept working.
+After a reset, wait for a response with a new limit instead of assuming the allowance is full.
+If nothing appears, [check sign-in and status line forwarding](../README.md#claude-subscription).
+Disconnecting hides the list without deleting [local history](../SECURITY.md#what-stays-on-your-computer).
+
+Last verified: 2026-12-21 at `2.1.2`.

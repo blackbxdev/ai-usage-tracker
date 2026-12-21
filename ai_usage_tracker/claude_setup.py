@@ -4,23 +4,19 @@ import fcntl
 import json
 import os
 import shlex
-import stat
 import sys
 from collections.abc import Callable
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from typing import Final
 
-from .config import ConfigError, Document, read_document
+from .claude_permissions import Plan, SettingsChanged, UnsafeSettings, apply_permissions, inspect
+from .config import ConfigError, Document
 from .updates.helper import ROOT
 
 type Monitor = Callable[[bool], None]
 CHECKOUT: Final = Path(__file__).resolve().parents[1]
 FLAG: Final = '--claude-statusline'
-
-
-class SettingsChanged(ConfigError):
-    pass
 
 
 def command(root: Path) -> str:
@@ -41,24 +37,13 @@ def _wrap(renderer: str) -> str:
     return shlex.join(['/bin/bash', '-c', script, 'ai-usage-tracker', renderer])
 
 
-def _read(path: Path) -> Document | None:
-    if (not path.is_absolute() or '..' in path.parts or path.parent.resolve() != path.parent
-            or path.parent == Path('/') or path.parent.is_symlink()
-            or not str(path).isprintable()):
-        raise ConfigError('Unsafe settings location')
-    try:
-        directory = path.parent.lstat()
-        if not stat.S_ISDIR(directory.st_mode) or directory.st_uid != os.getuid() or directory.st_mode & 0o022:
-            raise ConfigError('Unsafe settings directory')
-        file = path.lstat()
-    except FileNotFoundError:
-        return None
-    if (file.st_uid != os.getuid() or file.st_nlink != 1 or file.st_mode & 0o022
-            or not file.st_mode & stat.S_IWUSR):
-        raise ConfigError('Unsafe settings file')
-    data = read_document(path)
-    json.dumps(data, allow_nan=False, ensure_ascii=False).encode()
-    return data
+def _read(path: Path, approved: Plan | None = None) -> Document | None:
+    plan = inspect(path)
+    if approved is not None and plan != approved:
+        raise SettingsChanged()
+    if plan.affected:
+        raise UnsafeSettings('Claude Code settings allow group writes.')
+    return plan.document()
 
 
 def _line(data: Document) -> str | None:
@@ -87,6 +72,25 @@ def _original(text: str) -> str | None:
 
 def settings_path() -> Path:
     return Path(os.getenv('CLAUDE_CONFIG_DIR') or Path.home() / '.claude') / 'settings.json'
+
+
+def preview() -> tuple[Plan, str | None]:
+    plan = inspect(settings_path())
+    data = plan.document() or {}
+    if plan.affected:
+        after = _edit(data, True)
+        if after != data and len(json.dumps(after, indent=2)) >= 1_048_576:
+            raise ConfigError('Settings too large')
+    text = _line(data)
+    if text and FLAG in text:
+        _original(text)
+    return plan, text
+
+
+def repair(plan: Plan) -> Plan:
+    if settings_path() != plan.path:
+        raise SettingsChanged()
+    return apply_permissions(plan)
 
 
 def status_command(*, disconnecting: bool = False) -> str | None:
@@ -156,10 +160,10 @@ def _publish(path: Path, expected: Document | None, replacement: Document) -> No
         Path(stream.name).unlink(missing_ok=True)
 
 
-def configure(enabled: bool, monitor: Monitor) -> None:
+def configure(enabled: bool, monitor: Monitor, approved: Plan | None = None) -> None:
     """Commit only the connection. Roll back on tracker save failure unless edited."""
     path = settings_path()
-    before = _read(path)
+    before = _read(path, approved)
     after = _edit(before or {}, enabled)
     if after == (before or {}):
         monitor(enabled)
