@@ -3,7 +3,7 @@
 Start feature branches from `develop`, the default branch, and submit changes back to `develop`.
 Reserve `main` for stable installations and owner-approved releases.
 Use a separate checkout for development if your desktop launcher runs from an existing checkout.
-The [demo quickstart](README.md#quickstart-try-the-offline-demo) checks out a release tag, not a development branch.
+The [demo quickstart](README.md#quickstart-try-the-offline-demo) clones `main`, not a development branch.
 From a clone where `origin` points to `blackbxdev/ai-usage-tracker`, start one change like this:
 
 ```sh
@@ -27,7 +27,8 @@ Run from the repository root:
   root=$(mktemp -d)
   trap 'rm -rf -- "${root:?}"' EXIT
   mkdir -m 700 "$root/runtime"
-  env -i PATH=/usr/bin:/bin HOME="$root" TMPDIR="$root" \
+env -i PATH=/usr/bin:/bin HOME="$root" TMPDIR="$root" \
+  CLAUDE_CONFIG_DIR="$root/.claude" \
     XDG_CONFIG_HOME="$root/config" XDG_STATE_HOME="$root/state" \
     XDG_CACHE_HOME="$root/cache" XDG_DATA_HOME="$root/data" XDG_RUNTIME_DIR="$root/runtime" \
     PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=1 GSETTINGS_BACKEND=memory \
@@ -39,6 +40,9 @@ Expect `OK` with no skipped GTK tests.
 For a focused run, replace `discover -q` with `-v tests.test_architecture_scheduler`.
 The temporary home and display isolate user settings, not network access.
 Use synthetic fixtures, fake provider transports, keyrings, notification callbacks and service managers.
+For [Claude setup tests](tests/test_claude_setup.py), change permissions only on disposable fixtures.
+Check that canceling leaves shared settings untouched and that a custom status line still works after connecting and disconnecting.
+Never use real status line input or a personal Claude Code configuration.
 See [staged packaging tests](tests/test_packaging_integration.py) for a launcher test that never touches a real service.
 The [offline workflow](.github/workflows/offline.yml) also isolates the test process from the network.
 
@@ -104,4 +108,4 @@ You retain ownership of your work.
 Submission does not assign your rights or automatically authorize relicensing under different terms.
 Anyone who needs permission from you or another rights holder to use a different license must obtain it separately in writing.
 
-Last verified: 2026-12-19 at `2.0.0` (source).
+Last verified: 2026-12-21 at `a19b0ca`.

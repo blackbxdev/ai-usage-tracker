@@ -9,8 +9,9 @@
 
 If the lock is held, the second normal instance exits without opening another indicator.
 Without a saved config, normal mode waits for onboarding before scheduling work.
-Saving with both providers off still exposes the panel menu.
-The [dialog editor](../ai_usage_tracker/ui/editor.py) tests connections against the draft outside the scheduler, so a test does not advance usage baselines or trigger spending alerts.
+Saving with all three providers off still exposes the panel menu.
+The [dialog editor](../ai_usage_tracker/ui/editor.py) tests OpenRouter and Codex against the draft outside the scheduler, so a test does not advance usage baselines or trigger spending alerts.
+The [Claude connection dialog](../ai_usage_tracker/ui/claude.py) instead commits a confirmed monitoring change immediately, without saving unrelated draft fields.
 
 ## Polling and acceptance
 
@@ -25,7 +26,7 @@ The [dialog editor](../ai_usage_tracker/ui/editor.py) tests connections against 
    Saving desktop settings retires all pending slots, even if only the key changed.
    An old read can finish, but its result cannot update totals, trigger alerts or replace a newer view.
 5. On the GTK loop, the scheduler calls `Desktop._accept` only for a current successful result.
-   [Readings.accept](../ai_usage_tracker/readings.py) enriches the snapshot before the scheduler stores it.
+   [Readings.accept](../ai_usage_tracker/readings.py) enriches OpenRouter and Codex snapshots before the scheduler stores them.
    It uses typed OpenRouter usage and Codex quota metadata rather than parsing formatted menu text.
 
 Keep persistent writes, notifications and GTK updates out of provider workers.
@@ -44,4 +45,16 @@ It keeps the previous value or placeholder until `advanced.stale_after_failures`
 The [indicator](../ai_usage_tracker/ui/indicator.py) renders the [strip](DESIGN.md) from the ordered views and filters menu links against approved destinations.
 The desktop resolves the OpenRouter activity date range at click time using the current time zone and workspace.
 
-Last verified: 2026-12-19 at `2.0.0` (source).
+## Claude Code observations
+
+[Setup](../ai_usage_tracker/claude_setup.py) connects Claude Code's status line to `--claude-statusline`.
+The [entry point](../ai_usage_tracker/__main__.py) handles this mode before desktop startup.
+The [helper](../ai_usage_tracker/providers/claude.py) checks saved monitoring consent and writes changed quota observations to `claude.json`.
+The scheduled adapter reads that file rather than requesting limits from Anthropic.
+
+`Desktop._accept` routes Claude snapshots to [ClaudeHistory](../ai_usage_tracker/analytics/claude.py) instead of the OpenRouter and Codex chart buckets.
+The desktop reformats the view at a reset or freshness deadline without waiting for another poll.
+Missing or stale limits show `--%`, not a zero balance or a failed request.
+See [Claude Analytics](ANALYTICS.md#claude) for the observation list.
+
+Last verified: 2026-12-21 at `a19b0ca`.
