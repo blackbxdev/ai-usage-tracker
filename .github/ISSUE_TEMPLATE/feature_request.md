@@ -13,10 +13,10 @@ What are you trying to do, and where does the current behavior get in the way?
 ## Proposed behavior
 
 What would change for someone using AI Usage Tracker?
-Describe any new provider access, saved data or opt-in choices.
+Describe any new provider access, changes to local files or permissions, saved data and opt-in choices.
 
 ## How to verify
 
 What result should a contributor see with synthetic data?
 
-<!-- Last verified: 2026-12-19 at `2.0.0` (source). -->
+<!-- Last verified: 2026-12-21 at `a19b0ca`. -->

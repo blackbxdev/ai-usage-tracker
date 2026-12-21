@@ -1,8 +1,10 @@
+from pathlib import Path
 from time import time
 
 from gi.repository import GLib, Gtk
 
-from ..claude_setup import FLAG, Monitor, SettingsChanged, configure, status_command
+from ..claude_permissions import SettingsChanged, UnsafeSettings
+from ..claude_setup import FLAG, Monitor, configure, preview, repair, status_command
 from ..providers.claude import ClaudeProvider
 
 
@@ -48,11 +50,20 @@ class Connection(Gtk.Button):
         enabled = not self.switch.get_active()
         action = 'Connect' if enabled else 'Disconnect'
         keep_settings = False
+        plan = None
         try:
-            previous = status_command(disconnecting=not enabled)
-        except (OSError, ValueError, RuntimeError):
             if enabled:
-                self.get_toplevel().error.set_text('Check Claude Code settings and file permissions, then try again.')
+                plan, previous = preview()
+            else:
+                previous = status_command(disconnecting=True)
+        except (OSError, ValueError, RuntimeError) as error:
+            if enabled:
+                message = 'Check that settings.json contains valid JSON and a supported status line.'
+                if isinstance(error, UnsafeSettings):
+                    message = str(error)
+                elif isinstance(error, OSError):
+                    message = 'Could not read Claude Code settings. Check folder and file access.'
+                self.get_toplevel().error.set_text(message)
                 return
             previous = None
             keep_settings = True
@@ -65,6 +76,18 @@ class Connection(Gtk.Button):
             'Stop monitoring now? The tracker removes only its own status line changes. '
             'Your history and Claude Code sign-in stay in place.')
         manual = Gtk.CheckButton(label='My custom status line already sends usage to this tracker')
+        if plan and plan.affected:
+            action = 'Fix Permissions & Connect'
+            home = Path.home()
+            targets = '\n'.join(f'~/{p.relative_to(home)}' if p.is_relative_to(home) else str(p)
+                                for p in plan.affected)
+            dialog.set_property('text', 'Fix permissions to connect Claude Code?')
+            dialog.format_secondary_text(
+                'Other members of your group can change Claude Code settings. '
+                'Choose Cancel if you share them intentionally.\n\n'
+                f'Remove group write access from:\n{targets}\n\n'
+                'AI Usage Tracker will update your status line, keep your custom display and start monitoring. '
+                'Only usage limits and times are saved locally.')
         if keep_settings:
             dialog.format_secondary_text('Stop monitoring and leave your status line unchanged? '
                                          'Claude Code may still run the tracker, but it will ignore new usage.')
@@ -80,6 +103,7 @@ class Connection(Gtk.Button):
             if response != Gtk.ResponseType.OK:
                 return
             try:
+                approved = repair(plan) if plan and plan.affected else plan
                 if keep_settings:
                     self.monitor(False)
                 elif previous != status_command(disconnecting=not enabled):
@@ -88,17 +112,26 @@ class Connection(Gtk.Button):
                 elif forwarding:
                     self.monitor(True)
                 else:
-                    configure(enabled, self.monitor)
+                    configure(enabled, self.monitor, approved)
+            except UnsafeSettings as error:
+                self.get_toplevel().error.set_text(str(error))
+                return
             except SettingsChanged:
                 self.get_toplevel().error.set_text(
                     'Claude Code settings changed during setup. Finish editing them, then try again.')
                 return
             except (OSError, ValueError, RuntimeError):
+                if plan and plan.affected:
+                    self.get_toplevel().error.set_text(
+                        'Could not finish connecting. Some permissions may already be fixed. '
+                        'Check write access to Claude Code settings and try again.')
+                    return
                 self.get_toplevel().error.set_text(
                     'Could not update the connection. Check Claude Code settings, the status line and file '
                     'permissions, then reopen Settings.')
                 return
             self.retained = keep_settings
+            self.get_toplevel().error.set_text('')
             self.switch.set_active(enabled)
             self.refresh()
 

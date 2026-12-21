@@ -11,15 +11,14 @@ Open the menu to check spending per minute, usage totals and reset times.
 [![PolyForm Shield 1.0.0](assets/badges/shield.svg)](LICENSE)
 [![Offline CI runs](assets/badges/ci.svg)](https://github.com/blackbxdev/ai-usage-tracker/actions/workflows/offline.yml)
 
-<img src="assets/showcase/panel-v1.png" width="302" alt="OpenRouter balance of $42.75 and 74% of the weekly Codex allowance remaining">
+<img src="assets/showcase/panel-v1.png" width="302" alt="Panel showing the OpenRouter balance and remaining Codex and Claude allowances">
 
-The panel, menu and settings examples use sample data from an earlier interface.
-The menu example omits local usage totals.
+The screenshots use synthetic data.
 [Try the offline demo](#quickstart-try-the-offline-demo) or [install from main](#install-update-or-uninstall).
 
 | Open the panel menu | Choose what to monitor |
 | :---: | :---: |
-| <img src="assets/showcase/menu-v1.png" width="390" alt="Usage menu with spending rates, allowance and reset times"> | <img src="assets/showcase/setup-v1.png" width="420" alt="First-run setup with separate OpenRouter and Codex controls"> |
+| <img src="assets/showcase/menu-v1.png" width="390" alt="Usage menu with spending rates, allowances and reset times"> | <img src="assets/showcase/setup-v1.png" width="420" alt="First-run setup for OpenRouter, Codex and Claude"> |
 
 ## Quickstart: try the offline demo
 
@@ -32,7 +31,7 @@ cd ai-usage-tracker
 python3 -m ai_usage_tracker --demo
 ```
 
-The demo opens a window with sample readings, not a live panel indicator.
+The demo opens a window with sample OpenRouter and Codex readings, not a live panel indicator or a Claude Code connection.
 In **Settings → Providers → Codex**, switch from weekly to session and save.
 The sample allowance changes from 74% to 38%.
 Quit to discard changes.
@@ -57,7 +56,8 @@ Quit the demo and run `python3 -m ai_usage_tracker` from the checkout, or [insta
 Normal mode uses the panel, not the demo window, and allows one instance per cache directory.
 All providers are off on first launch.
 Enable the ones you want in **Welcome to AI Usage Tracker**, or use **Open Settings → Providers** later.
-**Test connection** runs a real, one-time provider check; **Save** starts regular checks for enabled providers.
+For OpenRouter and Codex, **Test connection** runs a real, one-time check and **Save** starts regular checks for enabled providers.
+[Claude](#claude-subscription) uses a local status line instead and connects as soon as you confirm.
 
 ### OpenRouter
 
@@ -80,40 +80,72 @@ If the CLI omits the selected window, try the other metric.
 Optional credit counts are not dollars.
 With **Show credits** on, the Codex menu shows banked reset credits separately from scheduled resets.
 Analytics → **Overview** and **Codex** show the current count even if hidden in the menu.
-Zero means none remain. A missing or invalid count or a failed refresh shows as unavailable in Analytics and removes the menu count. AI Usage Tracker never saves this count to history.
+Zero means none remain.
+A missing or invalid count or a failed refresh shows as unavailable in Analytics and removes the menu count.
+AI Usage Tracker never saves this count to history.
 
 ### Claude subscription
 
-Claude monitoring and its alerts are off by default, including on upgrades.
-Sign in through [Claude Code](https://code.claude.com/docs/en/cli-reference) with your subscription, not Console API billing.
-The tracker never needs your credentials.
+Sign in to [Claude Code](https://code.claude.com/docs/en/cli-reference) with your subscription, not Console API billing.
+Connecting the tracker lets it read local [status line](https://code.claude.com/docs/en/statusline) updates without your Claude credentials.
+Monitoring and low quota alerts start off by default.
+If you're already connected, you don't need to reconnect for 2.1.2.
 
-1. In Welcome or **Settings → Providers → Claude**, choose **Connect Claude Code**.
-2. Choose **Connect** to allow the tracker to update your local [status line](https://code.claude.com/docs/en/statusline) and start monitoring immediately.
-   No separate Save is needed, and Cancel in the main window discards only pending edits.
-3. Send a message in Claude Code and check **Analytics → Claude** after the response.
-   If the tracker is still waiting, reopen Claude Code and check that both apps use the same user and configuration and state directories.
+1. In normal mode, choose **Settings → Providers → Claude → Connect Claude Code** or connect from Welcome.
+2. Choose **Connect** to set up the status line and start monitoring.
+   If you see **Fix Permissions & Connect** instead, review [the permission choice](#if-claude-settings-allow-group-writes) below.
+   The connection takes effect immediately, without **Save**.
+   Canceling the main settings window discards pending edits, not the confirmed connection.
+3. Send a message in Claude Code and wait for the response.
+   Choose **Open Analytics → Claude** and look for a recent observation and the percentage remaining.
 
-[Connection setup](ai_usage_tracker/claude_setup.py) changes only `statusLine` in your Claude Code user settings, normally `~/.claude/settings.json`.
+![Claude provider settings for connecting Claude Code to local usage monitoring](assets/showcase/claude-connect.png)
+
+#### If Claude settings allow group writes
+
+In 2.1.2, [connection setup](ai_usage_tracker/ui/claude.py) can offer to remove group write access from eligible Claude settings paths you own.
+Choose **Cancel** to leave permissions and the connection unchanged if you share those paths intentionally or aren't sure who should have access.
+Choose **Fix Permissions & Connect** only if the settings are private, you trust their contents and you want to remove group write access.
+This removes group write access from the listed paths and starts the connection in one step.
+If the connection fails afterward, the tighter permissions stay in place.
+You don't need a terminal or `sudo`.
+If setup still refuses the path, leave monitoring off and review ownership and permissions privately rather than loosening them.
+
+![Claude settings permission prompt with Cancel and Fix Permissions & Connect choices](assets/showcase/claude-permissions.png)
+
+#### Custom status lines
+
+[Connection setup](ai_usage_tracker/claude_setup.py) edits `statusLine` in `~/.claude/settings.json` or `$CLAUDE_CONFIG_DIR/settings.json` if configured.
 It keeps your existing display by passing the same input to the original command using Bash and GNU `tee`.
 If you already added forwarding inside your own script in v2.1, select **My custom status line already sends usage to this tracker** to leave it unchanged.
 The tracker recognizes its original direct command automatically at the same installation location.
 Disconnect before moving a checkout or uninstalling.
 Managed upgrades use the stable `current` link.
 
-The [helper](ai_usage_tracker/providers/claude.py) accepts up to 64 KiB on stdin and ignores `spend_limit`, session and workspace data.
+#### If Claude shows `--%`
+
+The [helper](ai_usage_tracker/providers/claude.py) accepts up to 64 KiB on stdin and ignores `spend_limit`, session identifiers and workspace data.
 Only valid 5-hour and 7-day percentages, reset times and the local observation time go to `claude.json` in `$XDG_STATE_HOME/ai-usage-tracker` (normally `~/.local/state/ai-usage-tracker`).
 The panel checks that file every 15 seconds by default, without sending requests.
-Refresh cannot force a new response.
+**Refresh Now** rereads the file but cannot request new limits from Claude.
+
+- **Waiting:** Reopen Claude Code, check your subscription sign-in and send a message.
+  Make sure both apps use the same desktop user, `CLAUDE_CONFIG_DIR`, `XDG_CONFIG_HOME` and `XDG_STATE_HOME`.
+  If you use your own forwarding script, check that it still sends usage to this installation.
+- **Status line missing:** Disconnect and reconnect from Claude settings.
+- **Missing window or reset passed:** Check the other window under [Analytics → Claude](docs/ANALYTICS.md#claude) or wait for a response with fresh limits.
+- **Stale:** After 15 minutes without a change, the menu labels the last known value and the panel stops showing it.
+
 The observation time tracks the last change to the available quota windows, percentages or reset times.
 If Claude Code sends the same limits again, the helper still prints them but does not refresh the timestamp or add history.
-The selected window shows `--%` while waiting, if missing, after its reset or after 15 minutes without a change, even if you keep working.
-The menu shows local times and labels stale values.
 [Claude history](ai_usage_tracker/analytics/claude.py) keeps up to 2,000 observations from the last 30 days on save in `claude-history.json` and shows the latest 100 in range.
 Optional alerts check both windows and suppress repeats for the same reset.
 The history file stores active low-quota reset times separately from observations so suppression survives restarts and removal of older rows.
 
-Choose **Disconnect** to stop monitoring immediately and undo the tracker's status line changes when safe.
+#### Disconnect or switch accounts
+
+Choose **Settings → Providers → Claude → Disconnect** and confirm to stop monitoring immediately and undo the tracker's status line changes when safe.
+This does not sign you out of Claude Code.
 If removing the status line would discard your edits, the tracker offers to leave it unchanged.
 Claude Code may still run the helper, but it ignores new usage while monitoring is off.
 Finish editing Claude Code settings before connecting or disconnecting.
@@ -145,9 +177,9 @@ Choose the last hour, 6 hours, 24 hours (default), 7 days or 30 days.
 Hover over a chart or focus it and use **←** and **→** to inspect readings.
 Check coverage before comparing totals: gaps do not mean zero usage.
 The [history](ai_usage_tracker/analytics/__init__.py) uses accepted polls, not connection tests, and needs no extra requests.
-See [OpenRouter and Codex examples](docs/ANALYTICS.md) for chart units, reset times and when forecasts appear.
+See [Analytics](docs/ANALYTICS.md) for OpenRouter and Codex charts and the separate Claude observation list.
 
-![Analytics preview with synthetic data: $56.98 balance, $8.63 observed spend and 46% session allowance left](assets/showcase/analytics-overview.png)
+![Analytics overview with OpenRouter spending and estimated runway alongside Codex allowances](assets/showcase/analytics-overview.png)
 
 ### Update checks
 
@@ -180,7 +212,7 @@ AI Usage Tracker then uses the [local default or bundled provider favicon](docs/
 The [installer](install.sh) uses your existing checkout and does not install dependencies.
 Check the [panel and launcher prerequisites](#prerequisites) and run it as your desktop user, without `sudo`.
 If you cloned `main` for the demo, quit and run `./install.sh` from that checkout.
-For a fresh installation of AI Usage Tracker 2.1.0 once it is on `main`:
+For a fresh installation from `main`:
 
 ```sh
 git clone --branch main https://github.com/blackbxdev/ai-usage-tracker.git
@@ -205,10 +237,12 @@ git pull --ff-only origin main
 ./install.sh
 ```
 
+Before uninstalling, [disconnect Claude](#disconnect-or-switch-accounts) and check that no custom status line still calls the tracker.
+Wait for any update to finish, **quit AI Usage Tracker**, then run `./uninstall.sh` from the installation checkout.
 The uninstaller removes the CLI link only when it points to this checkout.
-To remove the launcher, **quit AI Usage Tracker first**, then run `./uninstall.sh`.
 The [uninstaller](uninstall.sh) disables the unit and removes it and the launcher without stopping a running process.
-It leaves the checkout, settings, usage state, cache, keyring entry and any existing Lens installation alone.
+It leaves the checkout, managed releases, settings, usage state, cache, keyring entry and any existing Lens installation alone.
+It does not edit Claude Code settings or delete [local history](SECURITY.md#what-stays-on-your-computer).
 
 ## Development and support
 
@@ -224,8 +258,8 @@ Using AI Usage Tracker to provide a competing product or service requires separa
 Competition includes competing with AI Usage Tracker or with products the licensor or its affiliates provide using AI Usage Tracker.
 See [LICENSE](LICENSE) for the full terms, including notice requirements and exceptions for new and discontinued products.
 For permission requests, use the author link in **Settings → About**.
-The bundled OpenRouter and Codex favicons belong to OpenRouter and OpenAI, respectively.
+The bundled OpenRouter, Codex and Claude favicons belong to OpenRouter, OpenAI and Anthropic, respectively.
 Their inclusion does not imply endorsement or grant rights to the artwork.
 See [Artwork and credits](docs/BRANDING.md) for details.
 
-Last verified: 2026-12-19 at `2.1.0` (source).
+Last verified: 2026-12-21 at `2.1.2`.

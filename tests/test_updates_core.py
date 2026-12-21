@@ -9,8 +9,8 @@ from ai_usage_tracker.version import VERSION
 
 class VersionTests(unittest.TestCase):
     def test_numeric_order(self) -> None:
-        self.assertEqual(VERSION, '2.1.1')
-        self.assertEqual(parse('v' + VERSION), (2, 1, 1))
+        self.assertEqual(VERSION, '2.1.2')
+        self.assertEqual(parse('v' + VERSION), (2, 1, 2))
         self.assertLess(parse('v1.0.99'), parse('v' + VERSION))
         self.assertLess(parse('v2.9.99'), parse('v2.10.0'))
         self.assertLess(parse('v2.0.9'), parse('v2.0.10'))
