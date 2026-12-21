@@ -85,19 +85,21 @@ Zero means none remain. A missing or invalid count or a failed refresh shows as 
 ### Claude subscription
 
 Claude monitoring and its alerts are off by default, including on upgrades.
-Use [Claude Code login](https://code.claude.com/docs/en/cli-reference) with your subscription (`claude auth login`), not Console API billing.
-The tracker never needs your credentials and does not edit Claude settings.
+Sign in through [Claude Code](https://code.claude.com/docs/en/cli-reference) with your subscription, not Console API billing.
+The tracker never needs your credentials.
 
-1. In **Settings → Providers → Claude**, enable monitoring and open **Set up Claude Code**.
-2. If you have no [status line](https://code.claude.com/docs/en/statusline), click **Copy JSON** and merge its `statusLine` field into `~/.claude/settings.json` without replacing other settings.
-   The command uses the checkout location or the stable managed `current` link.
-   Copy it again if you move the checkout or change installation type.
-3. Already have a status line? Keep its command and output.
-   For a Bash script, insert **Copy Bash wrapper** after the shebang and before reading stdin (requires GNU `tee`).
-   For another language, forward the same JSON on stdin to **Copy Command** in a separate shell process, discard its stdout and keep your original renderer.
-   Never log that input or put it on the command line.
-4. Save tracker settings and check **Analytics → Claude** after your next normal Claude Code response.
-   Both programs need the same user and XDG configuration and state directories.
+1. In Welcome or **Settings → Providers → Claude**, choose **Connect Claude Code**.
+2. Choose **Connect** to allow the tracker to update your local [status line](https://code.claude.com/docs/en/statusline) and start monitoring immediately.
+   No separate Save is needed, and Cancel in the main window discards only pending edits.
+3. Send a message in Claude Code and check **Analytics → Claude** after the response.
+   If the tracker is still waiting, reopen Claude Code and check that both apps use the same user and configuration and state directories.
+
+[Connection setup](ai_usage_tracker/claude_setup.py) changes only `statusLine` in your Claude Code user settings, normally `~/.claude/settings.json`.
+It keeps your existing display by passing the same input to the original command using Bash and GNU `tee`.
+If you already added forwarding inside your own script in v2.1, select **My custom status line already sends usage to this tracker** to leave it unchanged.
+The tracker recognizes its original direct command automatically at the same installation location.
+Disconnect before moving a checkout or uninstalling.
+Managed upgrades use the stable `current` link.
 
 The [helper](ai_usage_tracker/providers/claude.py) accepts up to 64 KiB on stdin and ignores `spend_limit`, session and workspace data.
 Only valid 5-hour and 7-day percentages, reset times and the local observation time go to `claude.json` in `$XDG_STATE_HOME/ai-usage-tracker` (normally `~/.local/state/ai-usage-tracker`).
@@ -111,10 +113,16 @@ The menu shows local times and labels stale values.
 Optional alerts check both windows and suppress repeats for the same reset.
 The history file stores active low-quota reset times separately from observations so suppression survives restarts and removal of older rows.
 
-To opt out, disable Claude, save and remove just the added `statusLine` or wrapper.
-Before switching accounts, close Claude Code sessions, disable monitoring and quit the tracker.
+Choose **Disconnect** to stop monitoring immediately and undo the tracker's status line changes when safe.
+If removing the status line would discard your edits, the tracker offers to leave it unchanged.
+Claude Code may still run the helper, but it ignores new usage while monitoring is off.
+Finish editing Claude Code settings before connecting or disconnecting.
+The tracker checks for changes after staging each replacement, including during rollback, but another app can still write between the final check and replacement or removal.
+The two apps' settings are saved separately.
+The tracker leaves your own scripts and local history in place.
+Before switching accounts, close Claude Code sessions, disconnect and quit the tracker.
 Move both Claude state files to a private backup location so history and alerts do not mix: the tracker cannot identify accounts.
-Run `claude auth logout`, then `claude auth login` and re-enable monitoring.
+Switch accounts in Claude Code, then reconnect.
 
 ### Alerts and settings
 

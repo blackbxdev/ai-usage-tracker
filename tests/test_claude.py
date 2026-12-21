@@ -17,7 +17,8 @@ from ai_usage_tracker.providers.claude import Observation, Window, ClaudeProvide
 class ClaudeTests(unittest.TestCase):
     def setUp(self):
         home = self.enterContext(tempfile.TemporaryDirectory())
-        self.enterContext(patch.dict(os.environ, HOME=home, XDG_STATE_HOME=home, XDG_CONFIG_HOME=home))
+        self.enterContext(patch.dict(os.environ, HOME=home, XDG_STATE_HOME=home, XDG_CONFIG_HOME=home,
+                                     CLAUDE_CONFIG_DIR=''))
         self.config = validate_config({'version': 1, 'appearance': {'order': ['codex', 'openrouter']}})
         self.path = state_dir() / 'claude.json'
         self.reset = int(time.time()) + 3600
@@ -133,7 +134,7 @@ class ClaudeTests(unittest.TestCase):
 
     @unittest.skipUnless(os.getenv('AI_USAGE_TRACKER_TEST_XVFB') == '1', 'isolated Xvfb only')
     def test_gtk_bridge_and_managed_package(self):
-        from ai_usage_tracker.ui.claude import command, setup, Gtk
+        from ai_usage_tracker.claude_setup import command, configure
         from ai_usage_tracker.ui.analytics import AnalyticsWindow
         from ai_usage_tracker.analytics import Analytics
         from ai_usage_tracker.ui.compact_menu import compact_rows
@@ -149,8 +150,12 @@ class ClaudeTests(unittest.TestCase):
             files[name] = Path(name).read_bytes()
         _stage(bytearray(archive(files)), release)
         (root / 'current').symlink_to(release)
-        with patch('ai_usage_tracker.ui.claude.ROOT', root):
+        with patch('ai_usage_tracker.claude_setup.ROOT', root):
             cmd = command(release)
+        newer = release.with_name('v2.1.1')
+        release.rename(newer)
+        (root / 'current').unlink()
+        (root / 'current').symlink_to(newer)
         self.assertIn('/current', cmd)
         self.assertNotIn('v2.1.0', cmd)
         result = subprocess.run(['bash', '-c', cmd], cwd=Path.home(), input=self.payload,
@@ -168,12 +173,13 @@ class ClaudeTests(unittest.TestCase):
         self.assertFalse(history.codex)
         view = display(obs, self.config, time.time())
         self.assertIn('7.5%', compact_rows('claude', view, self.config)[3])
-        setup(window)
-        dialog = next(w for w in Gtk.Window.list_toplevels() if w.get_title() == 'Claude Code status line')
-        row = next(r for r in dialog.get_content_area().get_children() if isinstance(r, Gtk.Box)
-                   and r.get_children()[-1].get_label() == 'Copy Bash wrapper')
-        wrapper = row.get_children()[0].get_text()
-        result = subprocess.run(['bash', '-c', wrapper + '\ncat'], input=self.payload,
+        settings = Path.home() / '.claude/settings.json'
+        write_document(settings, {'statusLine': {'type': 'command', 'command': 'cat'}}, replace=False)
+        configure(True, lambda _: None)
+        wrapper = json.loads(settings.read_text())['statusLine']['command']
+        self.path.unlink()
+        result = subprocess.run(['bash', '-c', wrapper], input=self.payload,
                                 text=True, capture_output=True, timeout=5)
         self.assertEqual(result.stdout, self.payload)
         self.assertEqual(result.stderr, '')
+        self.assertNotIn('PRIVATE', self.path.read_text())

@@ -9,7 +9,7 @@ from ..config import validate_config
 from ..readings import LocalTime
 from .editor import Apply, EditDialog, Migrate, Probe, SaveKey, populate
 from .fields import FIELDS, ORDERS, PROVIDERS, Field, section
-from .claude import setup
+from .claude import Connection, Monitor
 from .icon_picker import IconPicker
 from .updates import Installer, Updates, UpdatesPage
 
@@ -55,6 +55,16 @@ def control(field: Field, value: object) -> Gtk.Widget:
 
 
 class Form(EditDialog):
+    def bind_claude(self, monitor: Monitor) -> None:
+        switch = self.opt_ins['claude']
+        grid = switch.get_parent()
+        switch.set_no_show_all(True)
+        switch.hide()
+        self.connection = Connection(switch, monitor)
+        grid.attach(self.connection, 1, 0, 1, 1)
+        grid.insert_row(1)
+        grid.attach(self.connection.status, 0, 1, 2, 1)
+
     def _group(self, group: str, *, compact: bool = False) -> Gtk.Grid:
         grid = Gtk.Grid(column_spacing=14, row_spacing=8)
         title = PROVIDERS.get(group, group.capitalize())
@@ -95,13 +105,7 @@ class Form(EditDialog):
                 grid.attach(self.key_label, 0, row, 1, 1)
                 grid.attach(self.key_entry, 1, row, 1, 1)
                 row += 1
-            if group == 'claude' and key == 'metric':
-                button = Gtk.Button(label='Set up Claude Code…')
-                button.connect('clicked', lambda _: setup(self))
-                grid.attach(Gtk.Label(label='Local status line', xalign=0), 0, row, 1, 1)
-                grid.attach(button, 1, row, 1, 1)
-                row += 1
-            elif key in ('workspace_id', 'metric'):
+            if group != 'claude' and key in ('workspace_id', 'metric'):
                 button = self.buttons[group] = Gtk.Button(label='Test connection')
                 button.set_tooltip_text(f'Contact {title} once with these settings, without saving.')
                 button.connect('clicked', self._test, group)
