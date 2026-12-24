@@ -239,6 +239,7 @@ class SettingsDialog(Form):
             self.get_content_area().remove(child)
             pane.pack_start(child, False, False, 0)
         row = self.preview.get_parent()
+        row.set_spacing(8)
         row.set_hexpand(True)
         row.show_all()
         row.set_no_show_all(True)
