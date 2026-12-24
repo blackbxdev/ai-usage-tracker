@@ -75,6 +75,9 @@ class FakeInstaller:
             self.publish(InstallState(busy=True, message='Verifying…'))
         return self.accept
 
+    def setup(self, tag: str) -> bool:
+        return self.start('setup ' + tag)
+
 
 class InstallerTests(unittest.TestCase):
     def setUp(self) -> None:
@@ -99,6 +102,51 @@ class InstallerTests(unittest.TestCase):
         self.assertIn('v1.2.0', prompt.props.text)
         prompt.response(Gtk.ResponseType.CANCEL)
         self.assertFalse(self.installer.calls)
+
+    def test_guided_setup_sizes_cancel_and_confirm(self) -> None:
+        from gi.repository import GLib
+        self.controller.publish(installed='2.3.0', latest='v2.4.0-beta.10', channel='beta', commit='a' * 40)
+        self.installer.publish(InstallState(setup='v2.3.0', message='Set up recovery before installing Beta.'))
+        for width, height in ((720, 620), (980, 790)):
+            self.dialog.resize(width, height)
+            loop = GLib.MainLoop()
+            GLib.timeout_add(150, loop.quit)
+            loop.run()
+            self.assertEqual(tuple(self.dialog.get_size()), (width, height))
+            button = self.page.setup
+            self.assertTrue(button.get_mapped())
+            x, y = button.translate_coordinates(self.dialog, 0, 0)
+            self.assertTrue(0 <= x <= width - button.get_allocated_width())
+            self.assertTrue(0 <= y <= height - button.get_allocated_height())
+            button.clicked()
+            self.assertIn('Stable v2.3.0', self.page.confirmation.props.text)
+            self.page.confirmation.response(Gtk.ResponseType.CANCEL)
+            self.assertFalse(self.installer.calls)
+        button.clicked()
+        self.page.confirmation.response(Gtk.ResponseType.ACCEPT)
+        self.assertEqual(self.installer.calls, ['setup v2.3.0'])
+        self.assertFalse(button.get_visible())
+
+    def test_beta_prompt_pins_commit(self) -> None:
+        tag = 'v1.2.0-beta.10'
+        self.controller.publish(channel='beta', latest=tag, commit='a' * 40)
+        self.installer.publish(InstallState(target=tag))
+        prompt = self.open_prompt()
+        self.assertIn('a' * 40, prompt.props.secondary_text)
+        self.controller.publish(commit='b' * 40)
+        self.assertIsNone(self.page.confirmation)
+        self.assertFalse(self.installer.calls)
+        self.open_prompt().response(Gtk.ResponseType.ACCEPT)
+        self.assertEqual(self.installer.calls, [tag])
+
+    def test_offline_restore_prompt(self) -> None:
+        self.controller.publish(installed='1.2.0-beta.10', status='offline', available=False, can_check=False)
+        self.installer.publish(InstallState(restore='v1.1.0'))
+        self.page.restore.clicked()
+        self.assertFalse(self.installer.calls)
+        assert self.page.confirmation is not None
+        self.page.confirmation.response(Gtk.ResponseType.ACCEPT)
+        self.assertEqual(self.installer.calls, ['v1.1.0'])
 
     def test_changed_target_invalidates_prompt(self) -> None:
         self.open_prompt()
@@ -214,7 +262,22 @@ class UpdatesTests(unittest.TestCase):
         fields['updates.notify'].set_active(False)
         fields['updates.interval_hours'].set_active_id('48')
         self.dialog.response(Gtk.ResponseType.OK)
-        self.assertEqual(self.saved[0]['updates'], dict(automatic=False, notify=False, interval_hours=48))
+        self.assertEqual(self.saved[0]['updates'], dict(automatic=False, notify=False, interval_hours=48,
+                                                       channel='stable', beta_hours=1))
+        self.assertFalse(self.controller.calls)
+
+    def test_beta_warning_with_stable_result(self) -> None:
+        self.controller.publish(channel='beta', beta_unavailable=True, latest='v2.3.0', status='available', available=True)
+        self.assertIn('Beta unavailable', self.page.status.get_text())
+        self.assertIn('v2.3.0 is available', self.page.status.get_text())
+        self.assertIn('stable', self.page.versions.get_text())
+
+    def test_beta_opt_in(self) -> None:
+        self.dialog.fields['updates.channel'].set_active_id('beta')
+        self.dialog.fields['updates.beta_hours'].set_active_id('6')
+        self.dialog.response(Gtk.ResponseType.OK)
+        self.assertEqual(self.saved[0]['updates'], dict(automatic=True, notify=True, interval_hours=24,
+                                                       channel='beta', beta_hours=6))
         self.assertFalse(self.controller.calls)
 
     def test_offline_then_current(self) -> None:

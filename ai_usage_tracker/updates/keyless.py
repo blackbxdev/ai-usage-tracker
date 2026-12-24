@@ -10,6 +10,7 @@ from pathlib import Path
 
 ISSUER = 'https://token.actions.githubusercontent.com'
 IDENTITY = 'https://github.com/blackbxdev/ai-usage-tracker/.github/workflows/release.yml@refs/heads/main'
+BETA_IDENTITY = 'https://github.com/blackbxdev/ai-usage-tracker/.github/workflows/beta.yml@refs/heads/develop'
 COSIGN = '318a99ade4156a0c4113aa983b46c0a0830fa7896a096c63121ee47b610a94c6'
 WHEEL = 'df10bc2b87b821df0922405377305b875894e6ce6007175b3eddb3bcc9b23cfa'
 ROOT_ENTRY = 'sigstore/_store/https%3A%2F%2Ftuf-repo-cdn.sigstore.dev/trusted_root.json'
@@ -50,6 +51,17 @@ def dependencies() -> tuple[Path, bytes]:
 def verify(manifest: bytes, proof: bytes, *, commit: str | None = None) -> None:
     if not 0 < len(manifest) <= 4096 or not 0 < len(proof) <= LIMIT:
         raise ValueError('Invalid Sigstore input length')
+    _verify(manifest, proof, commit, beta=False)
+
+
+def verify_beta(data: bytes, proof: bytes, commit: str) -> None:
+    import re
+    if not re.fullmatch('[0-9a-f]{40}', commit) or not data or not 0 < len(proof) <= LIMIT:
+        raise ValueError('Invalid beta proof')
+    _verify(data, proof, commit, beta=True)
+
+
+def _verify(manifest: bytes, proof: bytes, commit: str | None, *, beta: bool) -> None:
     binary, root = dependencies()
     with tempfile.TemporaryDirectory() as tmp:
         directory = Path(tmp)
@@ -57,10 +69,10 @@ def verify(manifest: bytes, proof: bytes, *, commit: str | None = None) -> None:
         (directory / 'bundle.json').write_bytes(proof)
         (directory / 'root.json').write_bytes(root)
         command = [str(binary), 'verify-blob', '--bundle', 'bundle.json', '--trusted-root', 'root.json',
-                   '--certificate-identity', IDENTITY, '--certificate-oidc-issuer', ISSUER,
-                   '--certificate-github-workflow-ref', 'refs/heads/main',
+                   '--certificate-identity', BETA_IDENTITY if beta else IDENTITY, '--certificate-oidc-issuer', ISSUER,
+                   '--certificate-github-workflow-ref', 'refs/heads/develop' if beta else 'refs/heads/main',
                    '--certificate-github-workflow-repository', 'blackbxdev/ai-usage-tracker',
-                   '--certificate-github-workflow-trigger', 'workflow_dispatch']
+                   '--certificate-github-workflow-trigger', 'push' if beta else 'workflow_dispatch']
         if commit:
             command.extend(['--certificate-github-workflow-sha', commit])
         try:

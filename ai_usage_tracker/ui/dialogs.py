@@ -151,6 +151,13 @@ def about_link(label: str, uri: str, context: str) -> Gtk.LinkButton:
 
 
 def populate_about(box: Gtk.Box) -> None:
+    from pathlib import Path
+    from ..version import VERSION
+    if '-beta.' in VERSION:
+        sha = (Path(__file__).parents[1] / 'build.sha').read_text('ascii')
+        box.add(Gtk.Label(label=f'Beta {VERSION}\n{sha}', selectable=True, xalign=0))
+        box.add(about_link('Report a beta issue', 'https://github.com/blackbxdev/ai-usage-tracker/issues/new',
+                           'Do not include credentials or personal data.'))
     box.add(Gtk.Label(label='<big><b>AI Usage Tracker</b></big>', use_markup=True, xalign=0))
     box.add(Gtk.Label(label='Track spending and remaining allowance in your desktop panel.\n'
                             'The preview uses sample values only.', wrap=True, xalign=0))
@@ -222,6 +229,13 @@ class SettingsDialog(Form):
                 self.updates_page = UpdatesPage(updates, clock, installer)
                 box.add(self.updates_page)
             box.add(self._group(page))
+            if page == 'updates':
+                channel = self.fields['updates.channel']
+                warning = Gtk.Label(xalign=0, wrap=True, no_show_all=True,
+                                    label='Beta builds may crash. Save to opt in. Only managed keyless installs can update.')
+                box.add(warning)
+                channel.connect('changed', lambda widget: warning.set_visible(widget.get_active_id() == 'beta'))
+                warning.set_visible(channel.get_active_id() == 'beta')
             if page == 'general':
                 box.add(self.migrate_button)
             if page == 'appearance':

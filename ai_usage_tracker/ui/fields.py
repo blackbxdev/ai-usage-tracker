@@ -80,8 +80,10 @@ FIELDS = {
         'recovery': Field('Recovery notifications', 'Notify when usage returns to normal.', True),
     },
     'updates': {
-        'automatic': Field('Check automatically', 'Check GitHub for stable AI Usage Tracker releases.', True),
-        'interval_hours': Field('Check interval (hours)', 'Time between automatic checks.', 24, ('12', '24', '48')),
+        'automatic': Field('Check automatically', 'Check GitHub for updates on the saved channel.', True),
+        'channel': Field('Update channel', 'Save to change the feed. Beta builds may be unstable.', 'stable', ('stable', 'beta')),
+        'interval_hours': Field('Stable interval (hours)', 'Time between stable checks.', 24, ('12', '24', '48')),
+        'beta_hours': Field('Beta interval (hours)', 'Time between beta checks.', 1, ('1', '6', '12', '24')),
         'notify': Field('Notify me about updates', 'Also requires desktop notifications to be on.', True),
     },
     'advanced': {

@@ -14,14 +14,14 @@ from ai_usage_tracker.updates import controller
 class Preferences(unittest.TestCase):
     def test_legacy_defaults(self) -> None:
         self.assertEqual(config.validate_config({'version': 1}).get('updates'),
-                         {'automatic': True, 'notify': True, 'interval_hours': 24})
+                         {'automatic': True, 'notify': True, 'interval_hours': 24, 'channel': 'stable', 'beta_hours': 1})
 
     def test_strict_preferences(self) -> None:
         for hours in (12, 24, 48):
             data = config.validate_config({'version': 1, 'updates': {'interval_hours': hours}})
             self.assertEqual(data['updates']['interval_hours'], hours)
         invalid_cases: list[config.Document] = [{'automatic': 1}, {'notify': 'yes'}, {'interval_hours': 24.0},
-                                                {'interval_hours': 36}, {'channel': 'beta'}]
+                                                {'interval_hours': 36}, {'channel': 'dev'}, {'beta_hours': True}]
         for invalid in invalid_cases:
             with self.assertRaises(config.ConfigError):
                 config.validate_config({'version': 1, 'updates': invalid})
@@ -89,6 +89,62 @@ class Updates(unittest.TestCase):
         self.now += 1
         self.updates.tick()
         self.assertEqual(len(self.jobs), 1)
+
+    def test_beta_outage_keeps_stable_offer(self) -> None:
+        self.cfg['updates']['channel'] = 'beta'
+        self.updates.configure(self.cfg)
+        candidate = SimpleNamespace(tag='v2.4.0-beta.1', commit='a' * 40, notes='Preview')
+        with patch('ai_usage_tracker.updates.beta.latest', side_effect=[candidate, OSError(), ValueError(), candidate]):
+            self.updates.check_now()
+            self.finish()
+            self.notify.reset_mock()
+            self.fetch.return_value.tag = 'v2.3.0'
+            for _ in range(2):
+                self.updates.check_now()
+                self.finish()
+                state = self.updates.snapshot()
+                self.assertEqual((state['status'], state['latest'], state['commit']), ('available', 'v2.3.0', ''))
+                self.assertTrue(state['beta_unavailable'] and state['available'] and state['can_check'])
+                self.assertTrue(state['url'].endswith('/releases/tag/v2.3.0'))
+                self.restart()
+                self.assertTrue(self.updates.snapshot()['beta_unavailable'])
+            self.notify.assert_called_once()
+            self.updates.check_now()
+            self.finish()
+            self.assertFalse(self.updates.snapshot()['beta_unavailable'])
+
+    def test_beta_cache_timing_and_final(self) -> None:
+        candidate = SimpleNamespace(tag='v1.11.0-beta.10', commit='a' * 40, notes='Test')
+        latest = self.enterContext(patch('ai_usage_tracker.updates.beta.latest', return_value=candidate))
+        self.updates.check_now()
+        self.finish()
+        latest.assert_not_called()
+        self.cfg['updates']['channel'] = 'beta'
+        self.updates.configure(self.cfg)
+        self.assertFalse(self.updates.snapshot()['latest'])
+        self.updates.check_now()
+        self.finish()
+        self.assertEqual(self.notify.call_count, 2)
+        self.restart()
+        self.assertEqual(self.updates.snapshot()['commit'], candidate.commit)
+        self.now += 3599
+        self.updates.tick()
+        self.assertFalse(self.jobs)
+        self.now += 1
+        candidate.tag = 'v1.11.0-beta.9'
+        self.updates.tick()
+        self.finish()
+        self.assertEqual(self.updates.snapshot()['latest'], 'v1.11.0-beta.10')
+        self.fetch.return_value.tag = 'v1.11.0'
+        self.updates.check_now()
+        self.finish()
+        self.assertEqual(self.updates.snapshot()['latest'], 'v1.11.0')
+        self.assertEqual(self.updates.snapshot()['channel'], 'beta')
+        self.updates.check_now()
+        self.cfg['updates']['channel'] = 'stable'
+        self.updates.configure(self.cfg)
+        self.finish()
+        self.assertEqual(self.updates.snapshot()['latest'], 'v1.10.0')
 
     def test_manual_when_disabled_and_fixed_url(self) -> None:
         self.cfg['updates']['automatic'] = False

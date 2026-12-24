@@ -77,7 +77,9 @@ def _signed_artifact(tag: str, bundle: ReleaseBundle, pin: bytes | None = None) 
     """Accept exactly one flat object with five distinct signed fields."""
     _authenticate(bundle, pin)
     try:
-        newer = len(tag) <= 128 and parse(tag) > parse('v' + VERSION)
+        from .versions import order
+        parse(tag)  # Stable signatures never authorize a beta.
+        newer = order(tag) > order('v' + VERSION)
         pairs = json.loads(bundle.manifest.decode('utf-8'), object_pairs_hook=tuple)
     except (ValueError, RecursionError):
         raise VerificationError('Invalid target or manifest') from None
@@ -171,6 +173,12 @@ def _publish(parent_fd: int, temporary: Path, tag: str) -> None:
 
 def verify_and_stage(confirmed_tag: str, bundle: ReleaseBundle, parent: Path, *, pin: bytes | None = None) -> VerifiedRelease:
     """Publish to a new <tag> directory under the trusted private releases parent."""
+    return publish_verified(confirmed_tag, _verified_bytes(confirmed_tag, bundle, pin), parent)
+
+
+def publish_verified(confirmed_tag: str, data: bytearray, parent: Path) -> VerifiedRelease:
+    from .versions import order
+    order(confirmed_tag)
     try:
         with ExitStack() as resources:
             fd = os.open(parent, os.O_DIRECTORY | os.O_NOFOLLOW)
@@ -178,7 +186,6 @@ def verify_and_stage(confirmed_tag: str, bundle: ReleaseBundle, parent: Path, *,
             info = os.fstat(fd)
             if info.st_uid != os.geteuid() or info.st_mode & 0o077:
                 raise VerificationError('Expected a private staging directory')
-            data = _verified_bytes(confirmed_tag, bundle, pin)
             with ExitStack() as cleanup:
                 directory = Path(tempfile.mkdtemp(prefix='release-', dir=parent))
                 cleanup.callback(shutil.rmtree, directory)

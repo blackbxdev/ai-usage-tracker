@@ -8,6 +8,7 @@ from PIL import Image, ImageDraw, ImageFont
 from ..config import Appearance
 from ..contracts import StripValue
 from ..paths import cache_dir
+from ..version import VERSION
 from .icons import ICONS, ROOT, resolve_icon
 
 HEIGHT = 22
@@ -34,6 +35,18 @@ class StripRenderer:
         self.fonts = fonts
 
     def render(self, values: Mapping[str, StripValue], appearance: Appearance) -> Image.Image:
+        image = self._render(values, appearance)
+        if '-beta.' not in VERSION:
+            return image
+        font = _font(self.fonts, 12)
+        left, top, right, bottom = font.getbbox('BETA')
+        result = Image.new('RGBA', (image.width + 8 + right - left, HEIGHT))
+        result.alpha_composite(image)
+        ImageDraw.Draw(result).text((image.width + 8 - left, (HEIGHT - bottom - top) // 2), 'BETA',
+                                    font=font, fill='#f6d32d')
+        return result
+
+    def _render(self, values: Mapping[str, StripValue], appearance: Appearance) -> Image.Image:
         if not values:
             image = Image.new('RGBA', (HEIGHT, HEIGHT))
             draw = ImageDraw.Draw(image)
