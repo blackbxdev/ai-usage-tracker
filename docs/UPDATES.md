@@ -3,6 +3,15 @@
 Checkout upgrades are manual.
 See the [fresh install and update commands](../README.md#install-update-or-uninstall).
 
+### What's new in v2.2.0
+
+- See available Codex credits rounded to whole numbers next to your remaining allowance, for example `74% · 13 cr`.
+  The menu lists banked resets separately.
+- Keep the panel menu open while readings refresh without losing the selected action.
+- Use the new dark Settings sidebar to navigate grouped controls and preview changes before saving.
+  To hide credits, open **Providers → Codex → Display**, turn off **Show credits** and save.
+  [Analytics](ANALYTICS.md#codex) still shows both current counts.
+
 ### Claude Code connections in 2.1.2
 
 Keep an existing connection when updating the same checkout or applying a managed upgrade.
@@ -129,9 +138,9 @@ See [Security and privacy](../SECURITY.md) for existing data locations.
 
 <a id="maintainer-checklist-for-v200"></a>
 
-## Maintainer checklist for v2.1.2
+## Maintainer checklist for v2.2.0
 
-- [ ] Confirm `VERSION = '2.1.2'` in [version.py](../ai_usage_tracker/version.py) and derive the expected tag `v2.1.2` by adding `v` once.
+- [ ] Confirm `VERSION = '2.2.0'` in [version.py](../ai_usage_tracker/version.py) and derive the expected tag `v2.2.0` by adding `v` once.
 - [ ] Compare the Claude connection, permission and Analytics screenshots with the candidate using synthetic data.
 - [ ] Test both permission choices, custom status lines and an existing connection in a temporary home.
 - [ ] Check the installed version without Git or a `.git` directory and reconcile version references, install examples and privacy disclosures with the candidate.
@@ -295,12 +304,12 @@ On the isolated signing machine use a reviewed, clean checkout of the exact appr
 Use a new output directory outside the checkout and enter the passphrase at the prompt.
 
 ```sh
-/usr/bin/python3 -EsB -m ai_usage_tracker.updates.release v2.1.2 /offline/ai-usage-tracker-keys/release.pem /offline/out-v2.1.2
+/usr/bin/python3 -EsB -m ai_usage_tracker.updates.release v2.2.0 /offline/ai-usage-tracker-keys/release.pem /offline/out-v2.2.0
 ```
 
 Substitute the actual tag and paths.
 The [signer](../ai_usage_tracker/updates/release.py) builds sorted USTAR from Git blobs, signs the exact manifest, checks the written files and prints the raw public key in hex.
-Compare it with the independently distributed pin before transferring only `ai-usage-tracker-v2.1.2.tar`, `ai-usage-tracker-v2.1.2.tar.json` and `ai-usage-tracker-v2.1.2.tar.sig` for owner-approved publication on that stable release.
+Compare it with the independently distributed pin before transferring only `ai-usage-tracker-v2.2.0.tar`, `ai-usage-tracker-v2.2.0.tar.json` and `ai-usage-tracker-v2.2.0.tar.sig` for owner-approved publication on that stable release.
 Do not sign releases requiring incompatible data migrations: rollback restores code only.
 
 ### Installation and recovery
@@ -405,4 +414,4 @@ Use synthetic fixtures, temporary homes, fake time, transport, signature results
 | Restart failure, wrong reported version or health timeout | Restore the previous target and verify the old version starts. |
 | Rollback restart also fails | Stop, retain recovery files and report manual recovery without exposing secrets. |
 
-Last verified: 2026-12-24 at `3cab17a`.
+Last verified: 2026-12-24 at `2.2.0`.
