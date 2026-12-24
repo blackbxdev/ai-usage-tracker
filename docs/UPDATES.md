@@ -77,9 +77,9 @@ Do not use its updater to make the switch, even if GitHub redirects the old repo
 
 ## Checking for updates
 
-Open **Settings → Updates** to compare the installed and latest stable versions, see the last check and read release notes.
-When an update is available, the panel menu also offers a shortcut to this tab without changing the 22 px toolbar.
-The [Updates tab](../ai_usage_tracker/ui/updates.py) shows **Unknown** until the first successful check.
+Choose **Open Settings** in the panel menu, then **Updates** in the sidebar to compare versions, see the last check and read release notes.
+When an update is available, the panel menu also offers a shortcut to this page without changing the 22 px toolbar.
+The [Updates page](../ai_usage_tracker/ui/updates.py) shows **Unknown** until the first successful check.
 **Last checked** records the last completed attempt, including failures.
 **Offline** means the check failed, not necessarily that your network is down.
 Cached notes and the highest stable tag seen so far can still appear after a failure or a lower result.
@@ -105,7 +105,7 @@ Turning off automatic checks does not clear cached releases or silence their ale
 The [controller](../ai_usage_tracker/updates/controller.py) waits at least 60 seconds after startup before checking automatically and measures the interval from the last success, including manual checks.
 It runs one request at a time on a separate worker.
 After failure, both manual and scheduled checks wait at least one hour, longer if GitHub requests it.
-The tab shows the retry time without a background error notification.
+The page shows the retry time without a background error notification.
 
 ### Privacy and release selection
 
@@ -113,7 +113,7 @@ The [checker](../ai_usage_tracker/updates/checker.py) makes only an unauthentica
 GitHub receives the network request even if all providers are off.
 The user agent is `AI Usage Tracker`, with no installed version, credentials, tracking identifiers, provider settings or usage data in the request.
 The checker uses a five-second socket timeout, rejects redirects and rejects response bodies over 256 KiB.
-Demo mode omits the Updates tab, makes no update requests and writes no update state or preferences.
+Demo mode omits the Updates page, makes no update requests and writes no update state or preferences.
 
 The checker rejects drafts, prereleases and [tags](../ai_usage_tracker/updates/versions.py) outside `vMAJOR.MINOR.PATCH`, including numbers with leading zeros.
 The controller compares the three numbers in order, so `v2.10.0` is newer than `v2.9.0`.
@@ -405,4 +405,4 @@ Use synthetic fixtures, temporary homes, fake time, transport, signature results
 | Restart failure, wrong reported version or health timeout | Restore the previous target and verify the old version starts. |
 | Rollback restart also fails | Stop, retain recovery files and report manual recovery without exposing secrets. |
 
-Last verified: 2026-12-21 at `2.1.2`.
+Last verified: 2026-12-24 at `3cab17a`.

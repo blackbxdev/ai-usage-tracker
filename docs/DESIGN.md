@@ -5,7 +5,9 @@ The [launcher icon](BRANDING.md) is separate from this image.
 
 ## Default layout
 
-With the [bundled favicons](BRANDING.md#provider-favicons-and-author-credit), the [demo](../ai_usage_tracker/demo.py) shows `$42.75` beside the OpenRouter mark and `74%` beside the OpenAI mark for Codex.
+With the [bundled favicons](BRANDING.md#provider-favicons-and-author-credit), the [settings preview](../ai_usage_tracker/ui/preview.py) for the [demo](../ai_usage_tracker/demo.py) shows `$42.75` beside the OpenRouter mark and `74% · 13 cr` beside the OpenAI mark for Codex.
+The `cr` suffix marks the available Codex balance, never the number of banked resets.
+Turn off **Providers → Codex → Show credits** to keep just the percentage for Codex.
 The dollar value is the balance; the percentage is allowance remaining for the selected weekly or session window.
 In normal mode, connecting Claude adds a separate remaining percentage beside the Anthropic mark.
 The [defaults](../ai_usage_tracker/config.py) select weekly for Codex and session for Claude.
@@ -32,8 +34,9 @@ Desktop scaling and font fallback can change the apparent size.
 - When enabled, amber balance text (`#f6d32d`) marks a rate at or above the configured threshold, independently of notification delivery.
 
 The [GTK menu](../ai_usage_tracker/ui/indicator.py) names providers and publishes an accessible description alongside the image.
+During automatic checks, the indicator updates rows in place so the open menu stays open and the selected action stays selected if it still exists.
 Keep units and the selected Codex and Claude windows explicit so readers do not have to infer meaning from color or the icon.
 Update and reset times follow the selected time zone and system, 12-hour or 24-hour format ([readings.py](../ai_usage_tracker/readings.py)).
 Check layout changes with [synthetic panel tests](../tests/test_indicator_panel.py).
 
-Last verified: 2026-12-21 at `a19b0ca`.
+Last verified: 2026-12-24 at `3cab17a`.

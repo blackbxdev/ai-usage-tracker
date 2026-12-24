@@ -11,14 +11,16 @@ Open the menu to check spending per minute, usage totals and reset times.
 [![PolyForm Shield 1.0.0](assets/badges/shield.svg)](LICENSE)
 [![Offline CI runs](assets/badges/ci.svg)](https://github.com/blackbxdev/ai-usage-tracker/actions/workflows/offline.yml)
 
-<img src="assets/showcase/panel-v1.png" width="302" alt="Panel showing the OpenRouter balance and remaining Codex and Claude allowances">
+<img src="assets/showcase/panel-v1.png" width="225" alt="Panel: $42.75 on OpenRouter, 74% and 13 credits on Codex, 61% on Claude">
 
 The screenshots use synthetic data.
 [Try the offline demo](#quickstart-try-the-offline-demo) or [install from main](#install-update-or-uninstall).
 
-| Open the panel menu | Choose what to monitor |
+| Compare allowances and credits | Preview Codex during setup |
 | :---: | :---: |
-| <img src="assets/showcase/menu-v1.png" width="390" alt="Usage menu with spending rates, allowances and reset times"> | <img src="assets/showcase/setup-v1.png" width="420" alt="First-run setup for OpenRouter, Codex and Claude"> |
+| <img src="assets/showcase/menu-v1.png" width="426" alt="Open menu showing 13 Codex credits, two banked resets and separate session and weekly reset times"> | <img src="assets/showcase/setup-v1.png" width="320" alt="First-run setup with Codex enabled and a sample weekly allowance of 74% plus 13 credits"> |
+
+You can leave the [panel menu](docs/DESIGN.md) open while automatic checks update the readings in place.
 
 ## Quickstart: try the offline demo
 
@@ -32,7 +34,8 @@ python3 -m ai_usage_tracker --demo
 ```
 
 The demo opens a window with sample OpenRouter and Codex readings, not a live panel indicator or a Claude Code connection.
-In **Settings → Providers → Codex**, switch from weekly to session and save.
+Open **Settings**, choose **Providers** in the sidebar and select the **Codex** tab.
+Change **Allowance remaining** from **Weekly** to **Session** and click **Save**.
 The sample allowance changes from 74% to 38%.
 Quit to discard changes.
 No provider account, API key or service installation is needed ([demo data](ai_usage_tracker/demo.py)).
@@ -77,12 +80,19 @@ Sign in through the Codex CLI and make sure `codex` is on AI Usage Tracker's `PA
 The [adapter](ai_usage_tracker/providers/codex.py) asks the CLI app-server for rate limits every 10 minutes by default.
 Choose **weekly** (7 days) or **session** (5 hours) for the percentage **remaining**.
 If the CLI omits the selected window, try the other metric.
-Optional credit counts are not dollars.
-With **Show credits** on, the Codex menu shows banked reset credits separately from scheduled resets.
-Analytics → **Overview** and **Codex** show the current count even if hidden in the menu.
-Zero means none remain.
-A missing or invalid count or a failed refresh shows as unavailable in Analytics and removes the menu count.
-AI Usage Tracker never saves this count to history.
+
+In **Open Settings → Providers → Codex**, scroll to **Display** and turn on **Show credits**.
+Check the sample strip, then click **Save**.
+When the CLI reports a balance, the [panel](ai_usage_tracker/ui/indicator.py) shows it beside the allowance.
+For example, `74% · 13 cr` means 74% of the selected allowance remains and you have about 13 Codex credits, not $13.
+The tracker rounds numeric balances to the nearest whole credit.
+
+Open the menu to see **Banked reset credits** separately.
+These count available resets, not the time until the next scheduled reset.
+Turn off **Show credits** and save to hide the balance on the panel and both credit rows in the menu.
+[Analytics](docs/ANALYTICS.md#codex) still shows both current readings.
+
+<img src="assets/showcase/settings.png" width="700" alt="Settings with Providers selected in the sidebar, the Codex tab open and Show credits enabled under Display">
 
 ### Claude subscription
 
@@ -179,7 +189,7 @@ Check coverage before comparing totals: gaps do not mean zero usage.
 The [history](ai_usage_tracker/analytics/__init__.py) uses accepted polls, not connection tests, and needs no extra requests.
 See [Analytics](docs/ANALYTICS.md) for OpenRouter and Codex charts and the separate Claude observation list.
 
-![Analytics overview with OpenRouter spending and estimated runway alongside Codex allowances](assets/showcase/analytics-overview.png)
+![Analytics overview with OpenRouter spending and runway, both Codex allowances, 13 credits and two banked resets](assets/showcase/analytics-overview.png)
 
 ### Update checks
 
@@ -262,4 +272,4 @@ The bundled OpenRouter, Codex and Claude favicons belong to OpenRouter, OpenAI a
 Their inclusion does not imply endorsement or grant rights to the artwork.
 See [Artwork and credits](docs/BRANDING.md) for details.
 
-Last verified: 2026-12-21 at `2.1.2`.
+Last verified: 2026-12-24 at `3cab17a`.

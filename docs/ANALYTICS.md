@@ -9,7 +9,7 @@ Check each provider's update age before relying on a balance or allowance.
 After a failed refresh, history can still show the last known reading.
 Choose **Refresh Now** in the panel menu to retry.
 
-![Overview showing OpenRouter spending, estimated runway and Codex reset countdowns](../assets/showcase/analytics-overview.png)
+![Overview with OpenRouter spending and runway, Codex credits, banked resets and both allowance countdowns](../assets/showcase/analytics-overview.png)
 
 The [range selector](../ai_usage_tracker/ui/analytics.py) applies across tabs: **Last hour**, **Last 6 hours**, **Last 24 hours** (default), **Last 7 days** or **Last 30 days**.
 Hover over a bar or point to read its value and time, or focus the [chart](../ai_usage_tracker/ui/chart.py) and use **←** and **→**.
@@ -52,12 +52,18 @@ A credit adjustment starts a new period.
 
 ## Codex
 
-![Codex session allowance chart with remaining percentage and reset information](../assets/showcase/analytics-codex.png)
+![Codex session chart with 38% remaining, a dashed forecast, two banked resets and 13 Codex credits](../assets/showcase/analytics-codex.png)
 
 Choose **Session** (5 hours) or **Weekly** (7 days) to see the percentage remaining on a 0–100% scale.
 A rise in allowance, a detected reset or missing data breaks the line.
+
+**Overview** and **Codex** show two current readings even when you turn off [Show credits](../README.md#codex).
+**Codex credits** show the available balance rounded to whole credits or `unlimited` when the [CLI reports it](../ai_usage_tracker/providers/codex.py).
 **Banked reset credits** count available resets, not dollars or scheduled reset times.
-Zero means none remain; unavailable means AI Usage Tracker has no valid current count.
+Zero banked resets means none remain.
+An unavailable value means the tracker has no valid current reading for that field, not that the balance is zero.
+After a failed check, both values become unavailable and the menu drops the credit rows.
+Neither value goes into [local history](../ai_usage_tracker/analytics/__init__.py).
 
 **Sustainable / h** divides the remaining percentage points by the hours until the scheduled reset.
 For example, 46% left with two hours to go allows 23 points per hour.
@@ -86,4 +92,4 @@ After a reset, wait for a response with a new limit instead of assuming the allo
 If nothing appears, [check sign-in and status line forwarding](../README.md#claude-subscription).
 Disconnecting hides the list without deleting [local history](../SECURITY.md#what-stays-on-your-computer).
 
-Last verified: 2026-12-21 at `2.1.2`.
+Last verified: 2026-12-24 at `3cab17a`.
