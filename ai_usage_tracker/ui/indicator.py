@@ -178,7 +178,9 @@ class Indicator:
         for provider, text, url in rows:
             if text is not None:
                 text = ' '.join(text.replace('\x00', '').split())
-            role = 'separator' if text is None else 'line:' + text.partition(':')[0].removeprefix('High ')
+                role = 'link' if url else 'line:' + text.partition(':')[0].removeprefix('High ')
+            else:
+                role = 'separator'
             index = 0
             while (provider, role, url, index) in desired:
                 index += 1

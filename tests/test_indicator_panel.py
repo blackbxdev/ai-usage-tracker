@@ -179,6 +179,42 @@ class IndicatorTests(unittest.TestCase):
         self.panel.items()['Dashboard'].activate()
         self.assertEqual(self.calls, [self.url])
 
+    def test_open_menu_keeps_selected_link_when_label_changes(self) -> None:
+        self.config['providers']['openrouter']['enabled'] = True
+        router = Snapshot(StripValue('$8', 'Balance'), links=(LinkAction('Dashboard', self.url),))
+        self.indicator.update({'openrouter': router}, self.config)
+        menu = self.panel.menu
+        menu.popup(None, None, None, None, 0, 0)
+        self.addCleanup(menu.popdown)
+        link = self.panel.items()['Dashboard']
+        menu.select_item(link)
+        self.assertIs(menu.get_selected_item(), link)
+
+        renamed = replace(router, links=(LinkAction('Usage', self.url),))
+        self.indicator.update({'openrouter': renamed}, self.config)
+        while Gtk.events_pending():
+            Gtk.main_iteration_do(False)
+        self.assertTrue(menu.get_mapped())
+        self.assertIs(menu.get_selected_item(), link)
+        self.assertEqual(link.get_label(), 'Usage')
+        link.activate()
+        self.assertEqual(self.calls, [self.url])
+
+    def test_changed_link_destination_replaces_callback(self) -> None:
+        self.config['providers']['openrouter']['enabled'] = True
+        other = 'https://example.invalid/usage'
+        indicator = Indicator(self.indicator.actions, backend=self.panel,
+                              approved_urls={'openrouter': {self.url, other}})
+        self.addCleanup(indicator.close)
+        router = Snapshot(StripValue('$8', 'Balance'), links=(LinkAction('Dashboard', self.url),))
+        indicator.update({'openrouter': router}, self.config)
+        old = self.panel.items()['Dashboard']
+        changed = replace(router, links=(LinkAction('Dashboard', other),))
+        indicator.update({'openrouter': changed}, self.config)
+        old.activate()
+        self.panel.items()['Dashboard'].activate()
+        self.assertEqual(self.calls, [other])
+
     def test_disabled_views_cannot_leak_and_actions_remain_available(self) -> None:
         self.indicator.update({'codex': Snapshot(StripValue('!', 'ignored'))}, self.config)
         self.assertNotIn('ignored', self.panel.description)
