@@ -1,1 +1,0 @@
-AI Usage Tracker beta distribution. No signed beta build has been published yet.
