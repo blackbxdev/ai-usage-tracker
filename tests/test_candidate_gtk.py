@@ -77,9 +77,10 @@ class CandidateGTK(Isolated):
             assert menu is not None
             return [item.get_label() or '' for item in menu.get_children()]
 
-        def check(value: str) -> None:
+        def check(value: str, balance: str = '99') -> None:
             for page in (window.pages[0], window.pages[2]):
                 labels = [w.get_text() for w in page.get_children() if isinstance(w, Gtk.Label)]
+                self.assertIn(f'Codex credits: {balance}', labels)
                 self.assertEqual([s for s in labels if s.startswith('Banked')],
                                  [f'Banked reset credits: {value}'])
             self.assertEqual([s for s in menu_labels() if s.startswith('Banked')],
@@ -90,7 +91,7 @@ class CandidateGTK(Isolated):
         self.assertEqual(len(json.loads(app.analytics.path.read_text())['codex'][0]), 3)
         app.scheduler.tick(force=True)
         self.wait(lambda: any('Stale' in label for label in menu_labels()))
-        check('unavailable')
+        check('unavailable', 'unavailable')
         for expected in ('0', 'unavailable'):
             last = app.analytics.codex[-1]
             app.scheduler.tick(force=True)

@@ -13,7 +13,7 @@ from PIL import Image
 from ai_usage_tracker.config import default_config
 from ai_usage_tracker.contracts import LinkAction, MenuLine, Snapshot, StripValue
 from ai_usage_tracker.monitoring import Quota, Window
-from ai_usage_tracker.providers.codex import CodexSnapshot
+from ai_usage_tracker.providers.codex import CodexProvider, CodexSnapshot
 from ai_usage_tracker.ui.indicator import Actions, Indicator
 from ai_usage_tracker.ui.strip import StripRenderer
 from gi.repository import Gtk
@@ -84,6 +84,63 @@ class IndicatorTests(unittest.TestCase):
                                'codex': Snapshot(StripValue('!', 'Unavailable'), failed)}, self.config)
         self.assertEqual(self.labels()[:-4], ['OpenRouter balance: $4 · Stale — refresh failed',
                                              'Codex: Refresh failed'])
+
+    def test_open_menu_survives_polls_and_row_changes(self) -> None:
+        self.compact()
+
+        def poll(amount: str, extra: bool = False) -> None:
+            lines = (MenuLine('Today: $2'),) if extra else ()
+            self.indicator.update({'openrouter': Snapshot(StripValue(amount, 'Balance'), lines)}, self.config)
+
+        poll('$4')
+        menu = self.panel.menu
+        menu.popup(None, None, None, None, 0, 0)
+        self.addCleanup(menu.popdown)
+        refresh = self.panel.items()['Refresh Now']
+        menu.select_item(refresh)
+        balance = self.panel.items()['OpenRouter balance: $4']
+        changes = []
+        balance.connect('notify::label', lambda item, _: changes.append(item.get_label()))
+        for amount, extra in [('$4', False), ('$3', False), ('$3', True), ('$2', False)]:
+            previous = self.panel.path
+            poll(amount, extra)
+            while Gtk.events_pending():
+                Gtk.main_iteration_do(False)
+            self.assertIs(menu, self.panel.menu)
+            self.assertTrue(menu.get_mapped())
+            self.assertIs(menu.get_selected_item(), refresh)
+            self.assertIs(self.panel.items()['OpenRouter balance: ' + amount], balance)
+            self.assertEqual('Today: $2' in self.labels(), extra)
+            if extra or amount == '$4':
+                self.assertEqual(previous, self.panel.path)
+        self.assertEqual(changes, ['OpenRouter balance: $3', 'OpenRouter balance: $2'])
+        refresh.activate()
+        self.assertEqual(self.calls, ['refresh'])
+
+    def test_codex_balance_on_strip_and_menu(self) -> None:
+        self.compact()
+        prefs = self.config['providers']['codex']
+        prefs['decimals'] = 2
+        limits = {'primary': {'windowDurationMins': 10080, 'usedPercent': 26}}
+        with patch('ai_usage_tracker.providers.codex.read_limits', return_value={'rateLimits': limits}):
+            for credits, expected in [({'balance': '1234.8'}, '1,235'), ({'balance': '0.00'}, '0'),
+                                      ({'unlimited': True, 'balance': '0'}, 'unlimited'),
+                                      ({'balance': 'NaN'}, None), (None, None)]:
+                limits['credits'] = credits
+                sample = CodexProvider().poll(prefs)
+                self.indicator.update({'codex': sample}, self.config)
+                self.assertIn('74.00%', self.panel.description)
+                if expected:
+                    self.assertIn(expected + ' cr', self.panel.description)
+                    self.assertTrue(any(s.startswith('Codex credits: ' + expected) for s in self.labels()))
+                else:
+                    self.assertNotIn(' cr', self.panel.description)
+                    self.assertFalse(any('credits' in s for s in self.labels()))
+                prefs['show_credits'] = False
+                self.indicator.update({'codex': sample}, self.config)
+                self.assertNotIn(' cr', self.panel.description)
+                self.assertFalse(any('credits' in s for s in self.labels()))
+                prefs['show_credits'] = True
 
     def test_compact_alert_and_reset_stay_with_their_windows(self) -> None:
         self.compact()
