@@ -112,7 +112,7 @@ class Indicator:
         self.published: tuple[bytes, str] | None = None
         self.closed = False
 
-    def _item(self, menu: Gtk.Menu, text: str, callback: Callback | None = None) -> Gtk.MenuItem:
+    def _item(self, text: str, callback: Callback | None = None) -> Gtk.MenuItem:
         item = Gtk.MenuItem(label=' '.join(text.replace('\x00', '').split()), use_underline=False)
         if callback is None:
             item.set_sensitive(False)
@@ -127,7 +127,6 @@ class Indicator:
                         widget.set_label('Action failed — try again')
 
             item.connect('activate', activate)
-        menu.append(item)
         return item
 
     def _open_updates(self) -> None:
@@ -150,8 +149,8 @@ class Indicator:
                 return
             text = f"Update available: {state['latest']}"
             if row is None:
-                row = self._item(menu, text, self._open_updates)
-                menu.reorder_child(row, menu.get_children().index(anchor) + 1)
+                row = self._item(text, self._open_updates)
+                menu.insert(row, menu.get_children().index(anchor) + 1)
                 row.show_all()
             elif row.get_label() != text:
                 row.set_label(text)
@@ -163,17 +162,18 @@ class Indicator:
     def _menu(self) -> Gtk.Menu:
         menu = Gtk.Menu()
         if self.actions.analytics is not None:
-            self._item(menu, 'Open Analytics', self.actions.analytics)
-        self._item(menu, 'Refresh Now', self.actions.refresh)
+            menu.append(self._item('Open Analytics', self.actions.analytics))
+        menu.append(self._item('Refresh Now', self.actions.refresh))
         if self.actions.updates is not None:
             self._watch_updates(menu, self.actions.updates)
-        self._item(menu, 'Open Settings', self.actions.settings)
-        self._item(menu, 'Quit', self.actions.quit)
+        menu.append(self._item('Open Settings', self.actions.settings))
+        menu.append(self._item('Quit', self.actions.quit))
         menu.show_all()
         return menu
 
     def _sync(self, menu: Gtk.Menu, rows: list[tuple[str, str | None, str]]) -> None:
-        # Keep the footer and surviving readings attached, even when optional rows move.
+        # DBusMenu sees insert/remove, not reorder_child. Insert at the final
+        # position so new readings never appear below the persistent footer.
         desired = {}
         for provider, text, url in rows:
             if text is not None:
@@ -192,19 +192,22 @@ class Indicator:
             if item is None:
                 if text is None:
                     item = Gtk.SeparatorMenuItem()
-                    menu.append(item)
                 else:
                     url = key[2]
                     action = partial(self.actions.open_url, url) if url and self.actions.open_url else None
-                    item = self._item(menu, text, action)
+                    item = self._item(text, action)
                 self.rows[key] = item
-                menu.reorder_child(item, position)
+                menu.insert(item, position)
                 item.show_all()
             else:
                 if text is not None and item.get_label() != text:
                     item.set_label(text)
                 if menu.get_children()[position] is not item:
-                    menu.reorder_child(item, position)
+                    selected = menu.get_selected_item() is item
+                    menu.remove(item)
+                    menu.insert(item, position)
+                    if selected:
+                        menu.select_item(item)
 
     def update(self, views: Mapping[str, Snapshot], config: Config) -> None:
         if self.closed:

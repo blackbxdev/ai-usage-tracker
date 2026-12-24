@@ -85,6 +85,43 @@ class IndicatorTests(unittest.TestCase):
         self.assertEqual(self.labels()[:-4], ['OpenRouter balance: $4 · Stale — refresh failed',
                                              'Codex: Refresh failed'])
 
+    def test_exported_insert_order_tracks_provider_changes(self) -> None:
+        self.compact()
+        self.config['providers']['claude']['enabled'] = True
+        self.config['general']['show_disconnected'] = True
+        self.indicator.update({}, self.config)
+        menu = self.panel.menu
+        # DBusMenu observes insert/remove, not Gtk.Menu.reorder_child().
+        exported = menu.get_children()
+
+        def insert(_, item: Gtk.MenuItem, position: int) -> None:
+            exported.insert(position if position >= 0 else len(exported), item)
+
+        menu.connect('insert', insert)
+        menu.connect('remove', lambda _, item: exported.remove(item))
+        router = Snapshot(StripValue('$4', 'Balance'), (MenuLine('Today: $2'), MenuLine('Rate: $1/min')))
+        codex = CodexSnapshot(StripValue('0%', 'Weekly'), (
+            MenuLine('Session (5h): 50% remaining'), MenuLine('Weekly (7d): 0% remaining')),
+            quota=Quota(100, 'sample', (Window(18000, 50), Window(604800, 0))),
+            resets=(), balance='13', banked_resets=2)
+        views = {'claude': Snapshot(StripValue('60%', 'Weekly'), (MenuLine('Weekly: 60%'),)),
+                 'codex': codex, 'openrouter': router}
+        stale = Snapshot(router.strip, (MenuLine('Refresh failed'),))
+        for reading, credits, enabled in [(router, True, True), (stale, False, True),
+                                           (router, True, False), (router, True, True)]:
+            self.config['providers']['codex']['show_credits'] = credits
+            self.config['providers']['codex']['enabled'] = enabled
+            self.indicator.update({**views, 'openrouter': reading}, self.config)
+            self.assertEqual(exported, menu.get_children())
+        self.assertEqual([item.get_label() or '|' for item in exported], [
+            'OpenRouter balance: $4', 'Today: $2', 'Burn rate: $1/min', '|',
+            'Codex', 'Session (5h): 50% remaining', 'Weekly (7d): 0% remaining · Exhausted',
+            'Codex credits: 13 (not USD)', 'Banked reset credits: 2', '|', 'Claude', 'Weekly: 60%', '|',
+            'Open Analytics', 'Refresh Now', 'Open Settings', 'Quit'])
+        self.config['appearance']['order'] = ['claude', 'openrouter', 'codex']
+        self.indicator.update(views, self.config)
+        self.assertEqual(exported, menu.get_children())
+
     def test_open_menu_survives_polls_and_row_changes(self) -> None:
         self.compact()
 
