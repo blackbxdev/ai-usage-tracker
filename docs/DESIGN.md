@@ -24,7 +24,18 @@ The [defaults](../ai_usage_tracker/config.py) select weekly for Codex and sessio
 The [renderer](../ai_usage_tracker/ui/strip.py) caps icon and font sizes at 22 px and removes the icon gap when icons are hidden.
 Desktop scaling and font fallback can change the apparent size.
 
+## Reading the grouped menu
+
+The [indicator](../ai_usage_tracker/ui/indicator.py) separates providers with horizontal lines and puts shared actions below the readings.
+Read each reset time with the window immediately above it.
+In this synthetic example, the Codex session resets Tuesday at 13:00, but the weekly allowance resets Friday at 10:00.
+
+![GTK panel menu with separate OpenRouter, Codex and Claude sections](../assets/showcase/menu-230.png)
+
 ## States and accessibility
+
+The [strip](../ai_usage_tracker/ui/strip.py) appends an amber `BETA` label only on prerelease builds, even with no providers visible.
+Settings uses native GTK choices, a visible warning and a cancel-first restart dialog.
 
 - Pending readings show `$--.--` or `--%` when disconnected providers are visible.
 - A persistent failure shows `!` for the affected provider only, or hides it when disconnected providers are hidden.
@@ -39,4 +50,4 @@ Keep units and the selected Codex and Claude windows explicit so readers do not 
 Update and reset times follow the selected time zone and system, 12-hour or 24-hour format ([readings.py](../ai_usage_tracker/readings.py)).
 Check layout changes with [synthetic panel tests](../tests/test_indicator_panel.py).
 
-Last verified: 2026-12-24 at `3cab17a`.
+Last verified: 2026-12-24 at `2.3.0` (candidate).

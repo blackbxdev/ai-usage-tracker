@@ -18,7 +18,7 @@ The screenshots use synthetic data.
 
 | Compare allowances and credits | Preview Codex during setup |
 | :---: | :---: |
-| <img src="assets/showcase/menu-v1.png" width="426" alt="Open menu showing 13 Codex credits, two banked resets and separate session and weekly reset times"> | <img src="assets/showcase/setup-v1.png" width="320" alt="First-run setup with Codex enabled and a sample weekly allowance of 74% plus 13 credits"> |
+| <img src="assets/showcase/menu-230.png" width="298" alt="Menu grouped by OpenRouter, Codex and Claude, with 13 Codex credits and two banked resets"> | <img src="assets/showcase/setup-v1.png" width="320" alt="First-run setup with Codex enabled and a sample weekly allowance of 74% plus 13 credits"> |
 
 You can leave the [panel menu](docs/DESIGN.md) open while automatic checks update the readings in place.
 
@@ -194,13 +194,21 @@ See [Analytics](docs/ANALYTICS.md) for OpenRouter and Codex charts and the separ
 ### Update checks
 
 In normal mode, AI Usage Tracker checks GitHub for stable releases every 24 hours by default, even with all providers off.
-The checkout shows formatted release notes and [manual upgrade instructions](docs/UPDATES.md).
+In **Open Settings → Updates**, click an underlined release note link or use Tab and Enter to open the project page on GitHub.
+See the [2.3.0 Stable release notes](docs/UPDATES.md#whats-new-in-v230-stable) and [manual upgrade instructions](#install-update-or-uninstall).
 For **Update & Restart**, [opt into managed updates](docs/UPDATES.md#managed-updates) from a verified checkout.
 [Keyless verification](docs/UPDATES.md#keyless-opt-in) uses pinned Cosign on Linux x86-64.
 To opt out, clear **Open Settings → Updates → Check automatically** and click **Save**.
 Muting notifications does not stop checks, and **Check Now** still works with automatic checks off.
 AI Usage Tracker saves the latest release notes, check times and notification choices in [local update state](SECURITY.md#what-stays-on-your-computer) (`updates.json`).
 The demo skips update checks and writes no update state.
+
+**Want to try a 2.4.0 Beta?** Only managed keyless installations with recovery can install previews.
+If you upgraded from 2.2.0, follow [Set Up Beta Recovery](docs/UPDATES.md#refresh-a-v220-keyless-bootstrap) first.
+Setup leaves you on Stable.
+To opt in, choose **Beta** under **Update channel**, save, then reopen **Updates** and choose **Check Now**.
+Saving **Stable** stops Beta checks but leaves the running build in place.
+Use [Return to Stable](docs/UPDATES.md#try-beta-or-return-to-stable) to restart with the saved Stable copy offline.
 
 ### Customize provider icons
 
@@ -272,4 +280,4 @@ The bundled OpenRouter, Codex and Claude favicons belong to OpenRouter, OpenAI a
 Their inclusion does not imply endorsement or grant rights to the artwork.
 See [Artwork and credits](docs/BRANDING.md) for details.
 
-Last verified: 2026-12-24 at `3cab17a`.
+Last verified: 2026-12-24 at `2.3.0` (candidate).
