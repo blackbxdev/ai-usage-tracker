@@ -20,7 +20,7 @@ def fixture() -> dict:
                            icon_paths={'openrouter': None, 'codex': None, 'claude': None},
                            show_icons=True, order=['openrouter', 'codex', 'claude'], highlight_burn=True),
         'notifications': dict(enabled=True, recovery=True),
-        'updates': dict(automatic=True, notify=True, interval_hours=24),
+        'updates': dict(automatic=True, notify=True, interval_hours=24, channel='stable', beta_hours=1),
         'advanced': dict(stale_after_failures=3),
         'providers': {
             'claude': dict(enabled=False, refresh_seconds=15, alerts_enabled=False,

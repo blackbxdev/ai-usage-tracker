@@ -3,6 +3,14 @@
 Checkout upgrades are manual.
 See the [fresh install and update commands](../README.md#install-update-or-uninstall).
 
+### What's new in v2.3.0 Stable
+
+- The [panel menu](DESIGN.md#reading-the-grouped-menu) groups readings by provider so you can match each reset time to its allowance.
+- In **Settings → Updates**, click an underlined release note link or press Tab and Enter to open a supported project page on GitHub.
+- Stable stays the default and never checks the Beta feed.
+  [Opt into v2.4.0 Beta previews](#try-beta-or-return-to-stable) separately if you want to test upcoming changes.
+- Eligible managed keyless upgrades can [set up recovery](#refresh-a-v220-keyless-bootstrap) without changing versions and later restore the saved Stable copy offline.
+
 ### What's new in v2.2.0
 
 - See available Codex credits rounded to whole numbers next to your remaining allowance, for example `74% · 13 cr`.
@@ -107,6 +115,8 @@ Existing configurations without an `updates` section use these [defaults](../ai_
 | --- | --- | --- |
 | `updates.automatic` | `true` | Turn off to prevent scheduled GitHub checks. |
 | `updates.interval_hours` | `24` | Choose 12, 24 or 48 hours. |
+| `updates.channel` | `stable` | Choose `beta` to include prereleases. |
+| `updates.beta_hours` | `1` | Choose 1, 6, 12 or 24 hours independently of Stable. |
 | `updates.notify` | `true` | Allow one desktop notice per newer version across restarts, subject to notification mute. |
 
 Muting **Notify me about updates** or disabling desktop notifications does not stop checks.
@@ -116,7 +126,98 @@ It runs one request at a time on a separate worker.
 After failure, both manual and scheduled checks wait at least one hour, longer if GitHub requests it.
 The page shows the retry time without a background error notification.
 
-### Privacy and release selection
+### Try Beta or return to Stable
+
+Beta builds can crash.
+Use a [keyless managed installation](#keyless-opt-in) with `updates/recovery.py` in the independent bootstrap.
+If you started with v2.2.0, [refresh the bootstrap](#refresh-a-v220-keyless-bootstrap) before opting in.
+Manual and Ed25519-only installations cannot install Beta.
+Do not replace bootstrap files individually or install a branch checkout.
+
+1. In **Settings → Updates**, choose **Beta**, read the warning and click **Save**.
+2. Reopen **Updates** and click **Check Now** to check the saved channel.
+3. Review the notes and confirm the exact tag and commit before restarting.
+   Checks never install builds automatically.
+   The [controller](../ai_usage_tracker/updates/controller.py) compares both feeds and offers a final release ahead of a Beta with the same version, without changing your preference.
+   If Beta is unavailable or fails verification, Settings warns you separately and keeps successful Stable offers and notifications.
+   Stable alone never contacts the Beta feed.
+4. To stop checking Beta, select **Stable** and save.
+   To also replace a running Beta immediately, choose **Return to Stable** and confirm the saved version.
+   This changes the channel to Stable and can restore an older version offline.
+
+![Synthetic Beta example showing the build, commit prefix and Return to Stable](../assets/showcase/beta-230.png)
+
+The [managed helper](../ai_usage_tracker/updates/recovery.py) keeps the last running stable directory, its private digest and the `known-stable` tag across Beta updates.
+It checks the complete tree before reuse and refuses a different downgrade target.
+The [transaction](../ai_usage_tracker/updates/transaction.py) attempts to switch back to the previous build if restart readiness fails.
+Preflight leaves your saved channel alone.
+If a return to Stable fails or is interrupted, rollback restores the previous channel before restarting Beta, including a Stable preference you saved separately.
+If Beta cannot open, run the independent bootstrap as the same desktop user with the same XDG settings:
+
+```sh
+cd "$HOME/.local/share/ai-usage-tracker-managed/bootstrap" && /usr/bin/python3 -EsB -m ai_usage_tracker.updates.recovery
+```
+
+The first command prints the exact `--restore` argument without switching.
+Review the tag and repeat the Python command with that argument to confirm.
+If verification fails, keep both copies and use the manual recovery instructions below.
+Recovery does not migrate usage data or repair incompatible settings.
+
+### Refresh a v2.2.0 keyless bootstrap
+
+The [setup check](../ai_usage_tracker/updates/guided.py) requires a managed keyless Stable build whose independent launcher still lacks recovery.
+The latest transaction must be a completed install, not a restore, and its target must match both the current release and the running version.
+If setup is missing and recovery is unavailable, stay on Stable rather than copying files by hand.
+
+![Synthetic Settings example showing Set Up Beta Recovery on 2.3.0 with Stable selected](../assets/showcase/stable-230.png)
+
+1. Once v2.3.0 ships, use **Update & Restart** on managed keyless v2.2.0 to install v2.3.0 Stable directly.
+2. Save any edits, then open **Settings → Updates → Set Up Beta Recovery…** from the managed launcher.
+   No terminal or Git checkout is needed.
+   Fresh keyless installations with recovery already in the bootstrap skip this step.
+3. Check that the prompt names the installed Stable version.
+   Choose **Cancel** to leave the launcher unchanged or **Set Up & Restart** to proceed.
+4. After restart, check that the installed version is unchanged and the setup button is gone.
+   Choose Beta separately and save to receive v2.4.0 previews.
+
+The [independent helper](../ai_usage_tracker/updates/guided.py) runs outside the panel service.
+Under the update lock, [setup](../ai_usage_tracker/updates/manage.py) requires the installed keyless policy, completed Stable journal entry, clean selected release and working dependencies.
+It rebuilds the exact archive, checks the private digest, downloads that tag's Sigstore proof and verifies the canonical manifest with the pinned Stable verifier before staging.
+It checks the panel PID, stops the service and requires an inactive unit before exchanging complete directories atomically.
+It keeps `bootstrap-previous-*` and checks readiness for the same Stable tag under both directory locks.
+On failed health checks it attempts to stop, reverse the exchange and restart with the old bootstrap.
+
+If verification fails, check connectivity and the [pinned verifier](#keyless-opt-in) before retrying.
+If interrupted, reopen the desktop launcher and check the version and setup button again.
+Keep both directories and stay on Stable if setup still appears or startup fails.
+Do not copy individual files or repeat migration.
+Never substitute the old bootstrap while a Beta or a Beta transaction is present.
+
+### Beta feed and owner setup
+
+Before enabling [beta.yml](../.github/workflows/beta.yml), protect `develop` against direct pushes, require reviewed PRs and owner review of workflows, tools and packaged code, and prohibit force pushes.
+Create a dedicated `beta-feed` branch with an initial empty tree, restrict updates to the publisher and disallow deletion and force pushes.
+Configure a separate `beta-develop` environment restricted to `develop` only, with no secrets or tags.
+Keep `release-main` and stable protections unchanged.
+GitHub scopes `contents: write` to the repository, not a single branch, so enforce branch and tag rules separately.
+
+After offline CI passes, [tools/beta.py](../tools/beta.py) checks the current push SHA against a merged PR and packages Git blobs from that SHA.
+The reviewed `TARGET` is `v2.4.0`; the workflow run number supplies `N` in `v2.4.0-beta.N` only in the archive.
+The [version ordering](../ai_usage_tracker/updates/versions.py) puts `.10` after `.9` and final `v2.4.0` above every `v2.4.0-beta.N`.
+Packaging refuses a target at or below the source Stable version.
+When opening the next minor train, review a change to `TARGET = 'v2.4.0'` and its packaging regression test together, separately from Stable versioning and publication.
+The signing job alone gets OIDC permission.
+Publication verifies both proofs and advances the feed with a non-forced ref update, without creating a tag or GitHub Release.
+Verify the first publication against the merged SHA before inviting testers.
+
+Beta checks also request `https://raw.githubusercontent.com/blackbxdev/ai-usage-tracker/refs/heads/beta-feed/latest.json` and use a separate `updates-beta.json` cache.
+The [feed reader](../ai_usage_tracker/updates/beta.py) expects a JSON pair of base64 strings: canonical UTF-8 manifest and Sigstore bundle.
+Schema 1 binds channel, repository, ref, tag, commit, size, SHA-256 and generated notes.
+Installation rechecks the feed and verifies `<tag>-<commit>.tar` with its `.sigstore.json` sibling under the same pinned GitHub issuer, `beta.yml` identity, `develop` ref, push event and SHA.
+If the feed changes before confirmation, check again.
+**View Release** opens the commit for Beta builds.
+
+### Stable privacy and release selection
 
 The [checker](../ai_usage_tracker/updates/checker.py) makes only an unauthenticated HTTPS `GET` to `https://api.github.com/repos/blackbxdev/ai-usage-tracker/releases/latest`.
 GitHub receives the network request even if all providers are off.
@@ -129,7 +230,8 @@ The controller compares the three numbers in order, so `v2.10.0` is newer than `
 Only a newer version counts as an update.
 The browser link uses `https://github.com/blackbxdev/ai-usage-tracker/releases/tag/` plus the validated tag, never a supplied URL.
 The [notes renderer](../ai_usage_tracker/ui/markdown.py) styles headings, lists, emphasis and code with fixed GTK text tags.
-It does not interpret HTML, activate links, fetch images or run commands.
+Click an underlined link or use Tab and Enter to open it. Only this project's versioned README, release and comparison pages on GitHub can open.
+Rendering notes never opens links, interprets HTML, fetches images or runs commands.
 
 The [private cache](../ai_usage_tracker/updates/state.py) stores the last attempt, last success, tag, up to 64 KiB of notes, retry deadline, notified and skipped versions and reminder state in `$XDG_STATE_HOME/ai-usage-tracker/updates.json` (normally `~/.local/state/ai-usage-tracker/updates.json`).
 AI Usage Tracker ignores malformed state and adjusts future check timestamps if the clock moves backward.
@@ -138,9 +240,10 @@ See [Security and privacy](../SECURITY.md) for existing data locations.
 
 <a id="maintainer-checklist-for-v200"></a>
 
-## Maintainer checklist for v2.2.0
+## Maintainer checklist for v2.3.0
 
-- [ ] Confirm `VERSION = '2.2.0'` in [version.py](../ai_usage_tracker/version.py) and derive the expected tag `v2.2.0` by adding `v` once.
+- [ ] Confirm `VERSION = '2.3.0'` in [version.py](../ai_usage_tracker/version.py) and the expected tag `v2.3.0`.
+- [ ] Check the [Beta packaging target](../tools/beta.py) separately: `v2.4.0-beta.N` must not replace the Stable version in the checkout.
 - [ ] Compare the Claude connection, permission and Analytics screenshots with the candidate using synthetic data.
 - [ ] Test both permission choices, custom status lines and an existing connection in a temporary home.
 - [ ] Check the installed version without Git or a `.git` directory and reconcile version references, install examples and privacy disclosures with the candidate.
@@ -257,7 +360,8 @@ Missing required data, malformed records and conflicts with migration backups st
 Do not create an empty file or delete backups to work around a failure.
 Restore the original migration data or follow the manual recovery steps below.
 
-If an upgrade requires a new bootstrap or you used a candidate unit with `ExecStartPre` in `current`, return to the manual launcher first using the recovery steps below.
+For keyless Beta recovery use [Set Up Beta Recovery](#refresh-a-v220-keyless-bootstrap).
+For other bootstrap changes or a candidate unit with `ExecStartPre` in `current`, return to the manual launcher first using the recovery steps below.
 While stopped, retain the old managed directory under a different unused name before migrating again from the new verified checkout.
 For rotation, quit and repeat the command with `rotate` instead of `migrate` and a newly authenticated pin.
 There is no online revocation service.
@@ -304,12 +408,12 @@ On the isolated signing machine use a reviewed, clean checkout of the exact appr
 Use a new output directory outside the checkout and enter the passphrase at the prompt.
 
 ```sh
-/usr/bin/python3 -EsB -m ai_usage_tracker.updates.release v2.2.0 /offline/ai-usage-tracker-keys/release.pem /offline/out-v2.2.0
+/usr/bin/python3 -EsB -m ai_usage_tracker.updates.release v2.3.0 /offline/ai-usage-tracker-keys/release.pem /offline/out-v2.3.0
 ```
 
 Substitute the actual tag and paths.
 The [signer](../ai_usage_tracker/updates/release.py) builds sorted USTAR from Git blobs, signs the exact manifest, checks the written files and prints the raw public key in hex.
-Compare it with the independently distributed pin before transferring only `ai-usage-tracker-v2.2.0.tar`, `ai-usage-tracker-v2.2.0.tar.json` and `ai-usage-tracker-v2.2.0.tar.sig` for owner-approved publication on that stable release.
+Compare it with the independently distributed pin before transferring only `ai-usage-tracker-v2.3.0.tar`, `ai-usage-tracker-v2.3.0.tar.json` and `ai-usage-tracker-v2.3.0.tar.sig` for owner-approved publication on that stable release.
 Do not sign releases requiring incompatible data migrations: rollback restores code only.
 
 ### Installation and recovery
@@ -414,4 +518,4 @@ Use synthetic fixtures, temporary homes, fake time, transport, signature results
 | Restart failure, wrong reported version or health timeout | Restore the previous target and verify the old version starts. |
 | Rollback restart also fails | Stop, retain recovery files and report manual recovery without exposing secrets. |
 
-Last verified: 2026-12-24 at `2.2.0`.
+Last verified: 2026-12-24 at `2.3.0` (candidate).

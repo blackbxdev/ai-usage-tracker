@@ -10,7 +10,7 @@ from pathlib import Path
 from secrets import token_hex
 from time import time_ns
 
-from .versions import parse
+from .versions import order, parse
 
 
 class UnsafeLayout(ValueError):
@@ -33,10 +33,27 @@ class Phase(StrEnum):
 class Switch:
     old: str
     new: str
+    restore: bool = False
+    prior_beta: bool = False
 
     def __post_init__(self) -> None:
-        if parse(self.old) >= parse(self.new) or max(len(self.old), len(self.new)) > 128:
+        previous, target = order(self.old), order(self.new)
+        if self.restore:
+            if previous[3] or not target[3] or target >= previous:
+                raise UnsafeLayout
+        elif self.prior_beta or previous >= target:
             raise UnsafeLayout
+
+    def sync_channel(self, *, rollback: bool) -> None:
+        """Only undo a preference changed by this explicit return to Stable."""
+        if not self.prior_beta:
+            return
+        from .. import config
+        settings = config.load_config()
+        channel = 'beta' if rollback else 'stable'
+        if settings['updates']['channel'] != channel:
+            settings['updates']['channel'] = channel
+            config.save_config(settings)
 
 
 @dataclass(frozen=True, slots=True)
@@ -46,7 +63,10 @@ class Record:
     phase: Phase
 
     def line(self) -> str:
-        return f'{self.timestamp} {self.switch.old} {self.switch.new} {self.phase}\n'
+        suffix = ' restore' if self.switch.restore else ''
+        if self.switch.prior_beta:
+            suffix += ' beta'
+        return f'{self.timestamp} {self.switch.old} {self.switch.new} {self.phase}{suffix}\n'
 
 
 def _private_directory(path: Path) -> None:
@@ -66,8 +86,9 @@ def _history(path: Path) -> list[Record]:
     records: list[Record] = []
     with path.open(encoding='ascii') as stream:
         for line in stream:
-            stamp, old, new, phase = line.split()
-            record = Record(int(stamp), Switch(old, new), Phase(phase))
+            stamp, old, new, phase, *extra = line.split()
+            switch = Switch(old, new, extra[:1] == ['restore'], extra == ['restore', 'beta'])
+            record = Record(int(stamp), switch, Phase(phase))
             if record.line() != line or not 0 < record.timestamp < 2**64 or len(records) >= 64:
                 raise UnsafeLayout
             records.append(record)
@@ -84,13 +105,19 @@ class Store:
         link = self.root / 'current'
         target = os.readlink(link)
         tag = Path(target).name
-        parse(tag)
+        order(tag)
         if target != f'releases/{tag}' or link.lstat().st_uid != os.geteuid():
             raise UnsafeLayout
         return tag
 
-    def release(self, tag: str) -> Path:
+    def retained(self) -> str:
+        from .release import private_file
+        tag = private_file(self.root / 'known-stable').decode('ascii')
         parse(tag)
+        return tag
+
+    def release(self, tag: str) -> Path:
+        order(tag)
         releases = self.root / 'releases'
         _private_directory(releases)
         path = releases / tag

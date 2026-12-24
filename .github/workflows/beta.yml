@@ -1,0 +1,72 @@
+name: Signed beta feed
+on:
+  push:
+    branches: [develop]
+permissions: {}
+concurrency:
+  group: beta-feed
+  cancel-in-progress: false
+jobs:
+  regression:
+    if: >-
+      github.repository == 'blackbxdev/ai-usage-tracker' && github.event.repository.visibility == 'public' &&
+      github.ref == 'refs/heads/develop' && github.run_attempt == '1' && !github.event.forced && !github.event.deleted
+    permissions:
+      contents: read
+    uses: ./.github/workflows/offline.yml
+  check:
+    needs: regression
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - run: /usr/bin/python3 -EsB -m tools.beta check
+        env:
+          GH_TOKEN: ${{ github.token }}
+  sign:
+    needs: check
+    environment: beta-develop
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+      id-token: write
+    outputs:
+      metadata: ${{ steps.sign.outputs.metadata }}
+      archive: ${{ steps.sign.outputs.archive }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - run: bash tools/verifier.sh
+      - id: sign
+        run: /usr/bin/python3 -EsB -m tools.beta sign
+        env:
+          GH_TOKEN: ${{ github.token }}
+  publish:
+    needs: sign
+    environment: beta-develop
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - run: bash tools/verifier.sh
+      - run: /usr/bin/python3 -EsB -m tools.beta publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          METADATA: ${{ needs.sign.outputs.metadata }}
+          ARCHIVE: ${{ needs.sign.outputs.archive }}

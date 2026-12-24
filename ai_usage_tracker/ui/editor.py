@@ -135,7 +135,7 @@ class EditDialog(Gtk.Dialog):
                     active = widget.get_active_id()
                     if active is None:
                         raise ValueError('Choose an option.')
-                    if key == 'interval_hours':
+                    if key in ('interval_hours', 'beta_hours'):
                         target[key] = int(active)
                     else:
                         target[key] = ORDERS[active].copy() if key == 'order' else active

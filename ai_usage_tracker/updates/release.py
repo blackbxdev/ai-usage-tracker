@@ -41,6 +41,10 @@ def package(tag: str) -> bytes:
     commit = git('rev-parse', '--verify', f'refs/tags/{tag}^{{commit}}').decode().strip()
     if git('rev-parse', 'HEAD').decode().strip() != commit or git('status', '--porcelain', '-uall'):
         raise ValueError('Expected a clean exact tag')
+    return archive(source_files(commit))
+
+
+def source_files(commit: str) -> dict[str, bytes]:
     files = {}
     for line in git('ls-tree', '-rz', commit, '--', 'ai_usage_tracker', 'assets/providers',
                     'assets/ai-usage-tracker.png', 'LICENSE', 'NOTICE', 'docs/UPDATES.md').split(b'\0')[:-1]:
@@ -51,7 +55,7 @@ def package(tag: str) -> bytes:
         files[name] = git('cat-file', 'blob', oid)
     if files['ai_usage_tracker/version.py'] != f"VERSION = '{VERSION}'\n".encode():
         raise ValueError('Unexpected version file')
-    return archive(files)
+    return files
 
 
 def private_file(path: Path) -> bytes:

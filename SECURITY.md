@@ -52,7 +52,11 @@ Clear **Open Settings → Updates → Check automatically** and click **Save** t
 Muting alerts does not stop requests, and **Check Now** can still contact GitHub.
 The demo makes no update requests and writes no update state.
 
-Release notes use [fixed GTK text styles](ai_usage_tracker/ui/markdown.py) for a limited Markdown subset, without active links, HTML or remote images.
+Opting into [Beta](docs/UPDATES.md#try-beta-or-return-to-stable) adds a separate feed check, hourly by default.
+Guided recovery setup contacts GitHub to verify the installed Stable release before replacing the recovery launcher.
+Restoring the saved Stable copy works offline.
+The [notes renderer](ai_usage_tracker/ui/markdown.py) does not load images, interpret HTML or visit links automatically.
+Activating an underlined link opens this project's versioned README, release or comparison page in your browser, where your normal GitHub session may apply.
 **View Release** opens a GitHub page in your browser using a validated tag.
 The checker neither installs software nor verifies signatures.
 Only a [managed installation](docs/UPDATES.md#managed-updates) offers signed updates after explicit version confirmation.
@@ -122,4 +126,4 @@ Keep backups private.
 The release signature does not authenticate external dependencies.
 Only use trusted local installations: even [preflight](docs/UPDATES.md#managed-updates) loads native panel libraries in a separate process.
 
-Last verified: 2026-12-21 at `2.1.2`.
+Last verified: 2026-12-24 at `2.3.0` (candidate).

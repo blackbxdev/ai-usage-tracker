@@ -3,7 +3,7 @@
 import shutil
 from collections.abc import Callable
 from contextlib import suppress
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from time import monotonic
 from typing import Final, Literal, Protocol, assert_never
@@ -93,7 +93,11 @@ class Transaction:
                 if confirmed is not None and prepare is not None:
                     if store.current != confirmed.old:
                         raise UnsafeLayout
-                    self._check(store, confirmed.old)
+                    if confirmed.restore:
+                        if confirmed.new != store.retained():
+                            raise UnsafeLayout
+                    else:
+                        self._check(store, confirmed.old)
                     stage = prepare()
                     if stage.tag != confirmed.new or store.current != confirmed.old:
                         raise UnsafeLayout
@@ -103,7 +107,11 @@ class Transaction:
                 change = confirmed or Switch(store.current, stage.tag)
                 if stage.directory != self.root / 'releases' / change.new:
                     raise UnsafeLayout
-                self._check(store, change.old)
+                if change.restore:
+                    if change.new != store.retained():
+                        raise UnsafeLayout
+                else:
+                    self._check(store, change.old)
                 self._check(store, change.new)
                 if shutil.disk_usage(self.root).free < RESERVE_BYTES:
                     return Result('manual', 'Free disk space before updating. See docs/UPDATES.md.')
@@ -111,6 +119,9 @@ class Transaction:
                     return Result('manual', 'Check the desktop and runtime prerequisites in README.md.')
                 if store.current != change.old:
                     raise UnsafeLayout
+                if change.restore:
+                    from .. import config
+                    change = replace(change, prior_beta=config.load_config()['updates']['channel'] == 'beta')
                 store.begin(change)
                 return self._switch(store, change)
         except Busy:
@@ -140,6 +151,7 @@ class Transaction:
             self._report('switch')
             self._check(store, change.new)
             store.select(change.old, change.new)
+            change.sync_channel(rollback=False)
             self._report('restart')
             self._start(change.new)
         except (OSError, ValueError, RuntimeError):
@@ -168,6 +180,7 @@ class Transaction:
                 store.select(change.new, change.old)
             elif store.current != change.old:
                 raise UnsafeLayout
+            change.sync_channel(rollback=True)
             store.disarm()
             with suppress(OSError, ValueError, RuntimeError):
                 store.record(change, Phase.RESTORING)

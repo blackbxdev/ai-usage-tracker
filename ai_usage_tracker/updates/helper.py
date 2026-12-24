@@ -21,6 +21,10 @@ UNIT = 'ai-usage-tracker.service'
 
 
 def digest(directory: Path) -> bytes:
+    return hashlib.sha256(rebuild(directory)).digest()
+
+
+def rebuild(directory: Path) -> bytes:
     files = {}
     for folder, dirs, names in directory.walk(on_error=fail):
         if not names and not dirs:
@@ -32,7 +36,7 @@ def digest(directory: Path) -> bytes:
             files[str(path.relative_to(directory))] = path.read_bytes()
     if files.get('ai_usage_tracker/version.py') != f"VERSION = '{directory.name[1:]}'\n".encode():
         raise UnsafeLayout
-    return hashlib.sha256(archive(files)).digest()
+    return archive(files)
 
 
 def fail(error: OSError) -> None:
@@ -101,6 +105,7 @@ def before_start(root: Path) -> Path:
             if last and last.phase == Phase.PENDING:
                 if store.current != target:
                     store.select(last.switch.new, target)
+                last.switch.sync_channel(rollback=True)
                 store.disarm()
                 store.record(last.switch, Phase.RESTORING)
             return root / 'releases' / target
@@ -108,6 +113,17 @@ def before_start(root: Path) -> Path:
         # systemctl start waits for READY while the transaction holds the lock.
         with opened(root) as store:
             last = store.latest()
+            if last and last.phase == Phase.INSTALLED and not last.switch.restore and last.switch.new == TAG:
+                # Only a supervised bootstrap refresh holds both directory locks.
+                try:
+                    with locked(root / 'bootstrap'):
+                        raise UnsafeLayout
+                except Busy:
+                    directory = store.release(TAG)
+                    if (store.current == TAG and '-beta.' not in TAG and installed_trust(root) == keyless.POLICY
+                            and UserService(root).clean(directory, TAG)):
+                        return directory
+                    raise UnsafeLayout from None
             if not last or last.phase not in (Phase.PENDING, Phase.RESTORING):
                 raise UnsafeLayout
             expected = last.switch.new if last.phase == Phase.PENDING else last.switch.old
@@ -142,7 +158,7 @@ def installed_trust(root: Path) -> bytes:
     return pin
 
 
-def execute(root: Path, service: UserService, tag: str | None) -> Result:
+def execute(root: Path, service: UserService, tag: str | None, *, commit: str = '') -> Result:
     if not tag:
         return Result('cancelled', 'No confirmed release.')
 
@@ -150,6 +166,9 @@ def execute(root: Path, service: UserService, tag: str | None) -> Result:
         (root / 'progress').write_text(event)
 
     def prepare() -> VerifiedStage:
+        if '-beta.' in tag:
+            from .recovery import stage
+            return stage(root, Switch(TAG, tag), commit)
         pin = installed_trust(root)
         report('downloading')
         bundle = download.bundle(tag, pin)
@@ -177,17 +196,26 @@ class Independent:
         except (OSError, ValueError):
             return False
 
-    def run(self, tag: str, progress: Callable[[str], None]) -> Result:
-        Switch(TAG, tag)
+    def run(self, tag: str, progress: Callable[[str], None], *, commit: str = '', restore: bool = False,
+            setup: bool = False) -> Result:
+        if setup:
+            if tag != TAG or restore or commit or '-beta.' in TAG:
+                raise UnsafeLayout
+        else:
+            Switch(TAG, tag, restore)
         with locked(self.root) as store:
             if (store.current != TAG or not UserService(self.root).clean(store.release(TAG), TAG)
                     or ctl('show', '-p', 'MainPID', '--value', UNIT) != str(os.getpid())):
                 raise UnsafeLayout
             (self.root / 'progress').unlink(missing_ok=True)
+        cwd = self.root / 'bootstrap' if restore else Path.cwd()
+        args = ['ai_usage_tracker.updates.recovery', '--restore', tag] if restore else [
+            'ai_usage_tracker.updates.helper', tag, *([commit] if commit else [])]
+        if setup:
+            args = ['ai_usage_tracker.updates.guided', TAG, str(os.getpid())]
         command = ['/usr/bin/systemd-run', '--user', '--wait', '--collect', '--quiet',
                    '--property=RuntimeMaxSec=240', '--property=UMask=0077',
-                   '--working-directory=' + str(Path.cwd()), '/usr/bin/python3', '-EsB',
-                   '-m', 'ai_usage_tracker.updates.helper', tag]
+                   '--working-directory=' + str(cwd), '/usr/bin/python3', '-EsB', '-m', *args]
         previous = ''
         with subprocess.Popen(command) as runner:
             while runner.poll() is None:
@@ -201,11 +229,13 @@ class Independent:
                     if event and event != previous:
                         progress(event)
                         previous = event
+        if setup:
+            return Result('manual', 'Setup failed. Check your connection, pinned Cosign and managed service, then retry.')
         return Result('manual', 'Update helper finished. Check transaction.log and docs/UPDATES.md.')
 
 
 if __name__ == '__main__':
-    action, = sys.argv[1:]
+    action, *extra = sys.argv[1:]
     service = UserService(ROOT)
     if action == 'launch':
         if Path.cwd() != ROOT / 'bootstrap' or Path(__file__).resolve().parents[2] != Path.cwd():
@@ -217,6 +247,6 @@ if __name__ == '__main__':
     else:
         if Path.cwd() != ROOT / 'releases' / TAG or Path(__file__).resolve().parents[2] != Path.cwd():
             raise SystemExit('Not a managed release')
-        result = execute(ROOT, service, action)
+        result = execute(ROOT, service, action, commit=extra[0] if len(extra) == 1 else '')
     print(result.message)
     raise SystemExit(int(result.outcome not in ('installed', 'rolled_back', 'idle')))

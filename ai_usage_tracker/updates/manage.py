@@ -2,6 +2,7 @@ import argparse
 import hashlib
 import os
 import re
+import shutil
 import subprocess
 import tempfile
 from pathlib import Path
@@ -10,10 +11,13 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 from .dependencies import inspect_dropins
 from . import keyless as sigstore
-from .helper import ROOT, TAG, UNIT, ctl, installed_trust, seal
-from .release import git, package
-from .transaction_store import UnsafeLayout, locked
-from .verification import _stage
+from .helper import ROOT, TAG, UNIT, UserService, ctl, fail, installed_trust, seal, rebuild
+from .release import git, package, private_file, manifest_bytes
+from .transaction_store import UnsafeLayout, _private_directory, locked
+from . import download, guided
+from .transaction import Transaction
+from .verification import VerificationError, _stage
+from .versions import parse
 
 
 def replace(path: Path, data: bytes, mode: int = 0o600) -> None:
@@ -118,7 +122,70 @@ def migrate(pin: bytes | None, *, paths_only: bool = False) -> None:
             raise
 
 
+def refresh_bootstrap(*, pid: str = '') -> None:
+    stopped = False
+    service = UserService(ROOT)
+    try:
+        with locked(ROOT) as store:
+            staged = _prepare(store, service, bool(pid))
+            try:
+                if pid:
+                    if ctl('show', '-p', 'MainPID', '--value', UNIT) != pid:
+                        raise UnsafeLayout('Tracker restarted; confirm again')
+                    service.stop()
+                    stopped = True
+                if (not guided.eligible(store, TAG) or not service.clean(store.release(TAG), TAG)
+                        or ctl('show', '-p', 'ActiveState', '--value', UNIT) != 'inactive'):
+                    raise UnsafeLayout('Quit AI Usage Tracker before refreshing the bootstrap')
+                guided.exchange(store, staged)
+            except (OSError, ValueError, RuntimeError):
+                shutil.rmtree(staged)
+                raise
+            if pid:
+                guided.supervise(store, staged, service)
+            else:
+                os.fsync(store.fd)
+            print(f'Bootstrap refreshed from {TAG}. Previous bootstrap: {staged}')
+    except (OSError, ValueError, RuntimeError):
+        # The legacy bootstrap needs the root lock for its own startup.
+        if stopped and ctl('show', '-p', 'ActiveState', '--value', UNIT) == 'inactive':
+            Transaction(ROOT, service)._start(TAG)
+        raise
+
+
+def _prepare(store: guided.Store, service: UserService, guided_setup: bool) -> Path:
+    parse(TAG)
+    if not guided.eligible(store, TAG):
+        raise UnsafeLayout('Complete a verified keyless Stable update first')
+    _private_directory(ROOT / 'bootstrap')
+    current = store.release(TAG)
+    if not service.clean(current, TAG) or not service.dependencies(current):
+        raise UnsafeLayout('Check the managed Stable installation')
+    payload = rebuild(current) if guided_setup else package(TAG)
+    if hashlib.sha256(payload).digest() != private_file(ROOT / (TAG + '.sha256')):
+        raise UnsafeLayout('Stable archive does not match the verified release')
+    if guided_setup:
+        proof = download.fetch(f'ai-usage-tracker-{TAG}.tar.sigstore.json', sigstore.LIMIT)
+        sigstore.verify(manifest_bytes(TAG, payload), proof)
+    staged = Path(tempfile.mkdtemp(dir=ROOT, prefix='bootstrap-previous-'))
+    try:
+        _stage(bytearray(payload), staged)
+        if not (staged / 'ai_usage_tracker/updates/recovery.py').is_file():
+            raise UnsafeLayout('Stable release lacks recovery')
+        for _, _, _, fd in os.fwalk(staged, topdown=False, onerror=fail):
+            os.fsync(fd)
+        return staged
+    except (OSError, ValueError, VerificationError):
+        shutil.rmtree(staged)
+        raise
+
+
 def manage(action: str, trusted_hex: str = '', *, keyless: bool = False) -> None:
+    if action == 'refresh-bootstrap':
+        if not keyless or trusted_hex:
+            raise UnsafeLayout('Bootstrap refresh requires --keyless without a public pin')
+        sigstore.dependencies()
+        return refresh_bootstrap()
     if keyless:
         if trusted_hex or action not in ('preflight', 'migrate'):
             raise UnsafeLayout('Keyless requires a fresh migration without a public pin')
@@ -159,7 +226,7 @@ def manage(action: str, trusted_hex: str = '', *, keyless: bool = False) -> None
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(allow_abbrev=False)
-    parser.add_argument('action', choices=('preflight', 'migrate', 'rotate'))
+    parser.add_argument('action', choices=('preflight', 'migrate', 'rotate', 'refresh-bootstrap'))
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--trusted-public-hex', default='')
     mode.add_argument('--keyless', action='store_true')
@@ -168,5 +235,5 @@ if __name__ == '__main__':
         manage(options.action, options.trusted_public_hex, keyless=options.keyless)
     except UnsafeLayout as exc:
         parser.error(str(exc) or 'Check the managed layout and recovery instructions')
-    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):
+    except (OSError, ValueError, RuntimeError, VerificationError, subprocess.SubprocessError):
         parser.error('Check the clean official tag, user manager, dependency files and backups (docs/UPDATES.md)')
