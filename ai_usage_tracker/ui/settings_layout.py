@@ -102,6 +102,8 @@ def style(dialog: Gtk.Dialog) -> None:
     #tracker-settings list, #tracker-settings notebook, #tracker-settings header,
     #tracker-settings viewport { background: transparent; border: none; color: inherit; }
     #tracker-settings notebook stack { background: #161616; }
+    #tracker-settings textview, #tracker-settings textview text { background: #202020; color: #f5f5f5; }
+    #tracker-settings textview text selection { background: #1859ad; color: white; }
     #tracker-settings notebook header { margin: 8px 16px 0; }
     #tracker-settings switch image { color: transparent; }
     #tracker-settings check { background: #303030; border-color: #555; }
