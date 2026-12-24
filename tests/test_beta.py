@@ -53,11 +53,16 @@ class Beta(unittest.TestCase):
         from ai_usage_tracker.ui import strip
         renderer = strip.StripRenderer()
         appearance = config.default_config()['appearance']
-        baseline = renderer.render({}, appearance)
+        with patch.object(strip, 'VERSION', '2.3.0'):
+            baseline = renderer.render({}, appearance)
         with patch.object(strip, 'VERSION', '2.3.0-beta.1'):
             badge = renderer.render({}, appearance)
         self.assertGreater(badge.width, baseline.width)
-        self.assertIn((246, 211, 45, 255), set(badge.getdata()))
+        # Antialiased glyphs need not contain a fully opaque pixel on every runner.
+        amber = (246, 211, 45)
+        self.assertFalse(any(p[:3] == amber and p[3] for p in baseline.getdata()))
+        suffix = badge.crop((baseline.width, 0, badge.width, badge.height))
+        self.assertTrue(any(p[:3] == amber and p[3] >= 128 for p in suffix.getdata()))
 
 
 class RoundTrip(unittest.TestCase):
