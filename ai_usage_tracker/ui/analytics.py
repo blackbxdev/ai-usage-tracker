@@ -60,6 +60,7 @@ class AnalyticsWindow(Gtk.Window):
         overview.add(Gtk.Separator())
         self.codex_status = label(overview)
         self.banked = label(overview)
+        self.overview_balance = label(overview)
         self.bars = [Gtk.ProgressBar() for _ in QUOTAS]
         self.bar_labels: list[Gtk.Label] = []
         for bar in self.bars:
@@ -92,6 +93,7 @@ class AnalyticsWindow(Gtk.Window):
         self.quota_plot = Trend(codex)
         self.forecast = label(codex)
         self.credits = label(codex)
+        self.codex_balance = label(codex)
         self.reset_labels = [label(codex) for _ in QUOTAS]
         root.show_all()
         self.period.connect('changed', lambda _: self.refresh(self.config))
@@ -214,7 +216,8 @@ class AnalyticsWindow(Gtk.Window):
     def _codex(self, enabled: bool) -> None:
         history = self.history
         ready = enabled and bool(history.codex)
-        for widget in (self.banked, self.credits, self.allowance, self.rate, self.quota_plot,
+        for widget in (self.banked, self.credits, self.overview_balance, self.codex_balance,
+                       self.allowance, self.rate, self.quota_plot,
                        self.forecast, *self.quota_switch, *self.bars, *self.bar_labels):
             show(widget, ready)
         if not ready:
@@ -235,6 +238,9 @@ class AnalyticsWindow(Gtk.Window):
         self.quota_status.set_text(f'{updated}   ·   {self._stamp(last.at)}')
         self.codex_status.set_tooltip_text(self._stamp(last.at))
         banked = history.banked_resets if fresh else None
+        balance = history.codex_balance if fresh else None
+        for widget in (self.overview_balance, self.codex_balance):
+            widget.set_text(f'Codex credits: {balance or "unavailable"}')
         for widget in (self.banked, self.credits):
             widget.set_text(f'Banked reset credits: {banked if banked is not None else "unavailable"}')
         for i, metric in enumerate(QUOTAS):

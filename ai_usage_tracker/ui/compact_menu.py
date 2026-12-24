@@ -1,6 +1,6 @@
 from ..config import Config
 from ..contracts import Snapshot
-from ..providers.codex import CodexSnapshot
+from ..providers.codex import CodexDisplay, CodexSnapshot, credit_lines
 from .fields import PROVIDERS
 
 
@@ -50,8 +50,8 @@ def compact_rows(key: str, view: Snapshot, config: Config) -> tuple[str, ...]:
             text += ' · ' + lines[index + 1]
         windows.append(text + status)
     rows = list(dict.fromkeys(windows or [selected]))
-    if settings['show_credits'] and isinstance(view, CodexSnapshot) and view.banked_resets is not None:
-        rows.append(f'Banked reset credits: {view.banked_resets}')
+    if settings['show_credits'] and isinstance(view, CodexDisplay):
+        rows.extend(line.text for line in credit_lines(view.balance, view.banked_resets))
     return (name, *rows)
 
 

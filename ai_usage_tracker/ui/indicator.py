@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Set
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import partial
 from pathlib import Path
 from types import ModuleType
@@ -13,6 +13,7 @@ from gi.repository import Gtk
 
 from ..config import Config
 from ..contracts import Snapshot, StripValue
+from ..providers.codex import CodexDisplay
 from .compact_menu import compact_rows, shared_warning
 from .dialogs import SettingsDialog
 from .fields import PROVIDERS
@@ -49,12 +50,16 @@ class AyatanaBackend:
         self.indicator = App.Indicator.new('ai-usage-tracker', 'ai-usage-tracker', App.IndicatorCategory.APPLICATION_STATUS)
         self.indicator.set_title('AI Usage Tracker')
         self.indicator.set_label('', '')
+        self.menu: Gtk.Menu | None = None
 
     def publish(self, path: Path, description: str, menu: Gtk.Menu) -> None:
-        self.indicator.set_icon_theme_path(str(path.parent))
+        if self.menu is None:
+            self.indicator.set_icon_theme_path(str(path.parent))
         self.indicator.set_icon_full(path.stem, description)
-        self.indicator.set_menu(menu)
-        self.indicator.set_status(self.status.ACTIVE)
+        if self.menu is not menu:
+            self.indicator.set_menu(menu)
+            self.indicator.set_status(self.status.ACTIVE)
+            self.menu = menu
 
     def close(self) -> None:
         self.indicator.set_status(self.status.PASSIVE)
@@ -103,6 +108,8 @@ class Indicator:
                          for key, urls in (approved_urls or {}).items()}
         self.cache = IconCache()
         self.menu: Gtk.Menu | None = None
+        self.rows: dict[tuple[str, str, str, int], Gtk.MenuItem] = {}
+        self.published: tuple[bytes, str] | None = None
         self.closed = False
 
     def _item(self, menu: Gtk.Menu, text: str, callback: Callback | None = None) -> Gtk.MenuItem:
@@ -129,59 +136,32 @@ class Indicator:
             dialog.stack.set_visible_child_name('updates')
 
     def _watch_updates(self, menu: Gtk.Menu, updates: Updates) -> None:
-        position = len(menu.get_children())
+        anchor = menu.get_children()[-1]
         row: Gtk.MenuItem | None = None
 
         def refresh() -> None:
             nonlocal row
             state = updates.snapshot()
-            if row is not None:
+            if not (state['available'] and state['latest']):
+                if row is None:
+                    return
                 row.destroy()
                 row = None
-            if state['available'] and state['latest']:
-                item = self._item(menu, f"Update available: {state['latest']}", self._open_updates)
-                menu.reorder_child(item, position)
-                item.show_all()
-                row = item
+                return
+            text = f"Update available: {state['latest']}"
+            if row is None:
+                row = self._item(menu, text, self._open_updates)
+                menu.reorder_child(row, menu.get_children().index(anchor) + 1)
+                row.show_all()
+            elif row.get_label() != text:
+                row.set_label(text)
 
         unsubscribe = updates.subscribe(refresh)
         menu.connect('destroy', lambda _: unsubscribe())
         refresh()
 
-    def update(self, views: Mapping[str, Snapshot], config: Config) -> None:
-        if self.closed:
-            return
-        visible = _visible(views, config)
-        values = {key: view.strip for key, view in visible.items()}
-        path = self.cache.save(self.renderer.render(values, config['appearance']))
+    def _menu(self) -> Gtk.Menu:
         menu = Gtk.Menu()
-        descriptions = []
-        warnings: dict[str, None] = {}
-        for key, view in visible.items():
-            name = PROVIDERS.get(key, key)
-            detail = f'{view.strip.description}: {view.strip.text}'
-            descriptions.append(f'{name} {detail}')
-            for line in view.menu:
-                if shared_warning(line.text):
-                    warnings[line.text] = None
-            if self.actions.analytics is not None:
-                for text in compact_rows(key, view, config):
-                    self._item(menu, text)
-            else:
-                self._item(menu, name)
-                lines = [line.text for line in view.menu if line.text != name and line.text not in warnings]
-                for text in lines or [detail]:
-                    self._item(menu, text)
-                for link in view.links:
-                    if self.actions.open_url and link.url in self.approved.get(key, ()):
-                        self._item(menu, link.label, partial(self.actions.open_url, link.url))
-            menu.append(Gtk.SeparatorMenuItem())
-        if not visible:
-            descriptions.append('AI Usage Tracker: no providers to display')
-            self._item(menu, descriptions[0])
-            menu.append(Gtk.SeparatorMenuItem())
-        for warning in warnings:
-            self._item(menu, warning)
         if self.actions.analytics is not None:
             self._item(menu, 'Open Analytics', self.actions.analytics)
         self._item(menu, 'Refresh Now', self.actions.refresh)
@@ -190,10 +170,86 @@ class Indicator:
         self._item(menu, 'Open Settings', self.actions.settings)
         self._item(menu, 'Quit', self.actions.quit)
         menu.show_all()
-        self.backend.publish(path, '; '.join(descriptions), menu)
-        previous, self.menu = self.menu, menu
-        if previous is not None:
-            previous.destroy()
+        return menu
+
+    def _sync(self, menu: Gtk.Menu, rows: list[tuple[str, str | None, str]]) -> None:
+        # Keep the footer and surviving readings attached, even when optional rows move.
+        desired = {}
+        for provider, text, url in rows:
+            if text is not None:
+                text = ' '.join(text.replace('\x00', '').split())
+                role = 'link' if url else 'line:' + text.partition(':')[0].removeprefix('High ')
+            else:
+                role = 'separator'
+            index = 0
+            while (provider, role, url, index) in desired:
+                index += 1
+            desired[provider, role, url, index] = text
+        for key in self.rows.keys() - desired.keys():
+            self.rows.pop(key).destroy()
+        for position, (key, text) in enumerate(desired.items()):
+            item = self.rows.get(key)
+            if item is None:
+                if text is None:
+                    item = Gtk.SeparatorMenuItem()
+                    menu.append(item)
+                else:
+                    url = key[2]
+                    action = partial(self.actions.open_url, url) if url and self.actions.open_url else None
+                    item = self._item(menu, text, action)
+                self.rows[key] = item
+                menu.reorder_child(item, position)
+                item.show_all()
+            else:
+                if text is not None and item.get_label() != text:
+                    item.set_label(text)
+                if menu.get_children()[position] is not item:
+                    menu.reorder_child(item, position)
+
+    def update(self, views: Mapping[str, Snapshot], config: Config) -> None:
+        if self.closed:
+            return
+        visible = _visible(views, config)
+        values = {key: view.strip for key, view in visible.items()}
+        if self.menu is None:
+            self.menu = self._menu()
+        rows: list[tuple[str, str | None, str]] = []
+        descriptions = []
+        warnings: dict[str, None] = {}
+        for key, view in visible.items():
+            name = PROVIDERS.get(key, key)
+            detail = f'{view.strip.description}: {view.strip.text}'
+            show = key == 'codex' and config['providers']['codex']['show_credits']
+            if show and isinstance(view, CodexDisplay) and view.balance is not None:
+                text = f'{view.strip.text} · {view.balance} cr'
+                values[key] = replace(view.strip, text=text)
+            descriptions.append(f'{name} {view.strip.description}: {values[key].text}')
+            for line in view.menu:
+                if shared_warning(line.text):
+                    warnings[line.text] = None
+            if self.actions.analytics is not None:
+                rows.extend((key, text, '') for text in compact_rows(key, view, config))
+            else:
+                rows.append((key, name, ''))
+                lines = [line.text for line in view.menu if line.text != name and line.text not in warnings]
+                if key == 'codex' and not show:
+                    lines = [s for s in lines if not s.startswith(('Codex credits:', 'Banked reset credits:'))]
+                rows.extend((key, text, '') for text in lines or [detail])
+                for link in view.links:
+                    if self.actions.open_url and link.url in self.approved.get(key, ()):
+                        rows.append((key, link.label, link.url))
+            rows.append((key, None, ''))
+        if not visible:
+            descriptions.append('AI Usage Tracker: no providers to display')
+            rows.extend([('', descriptions[0], ''), ('', None, '')])
+        rows.extend(('', warning, '') for warning in warnings)
+        self._sync(self.menu, rows)
+        image = self.renderer.render(values, config['appearance'])
+        description = '; '.join(descriptions)
+        signature = image.tobytes(), description
+        if signature != self.published:
+            self.backend.publish(self.cache.save(image), description, self.menu)
+            self.published = signature
 
     def close(self) -> None:
         if self.closed:
@@ -204,5 +260,6 @@ class Indicator:
         finally:
             if self.menu is not None:
                 self.menu.destroy()
+                self.rows.clear()
                 self.menu = None
             self.cache.close()

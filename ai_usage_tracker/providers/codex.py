@@ -41,25 +41,37 @@ def _banked_resets(result: Message) -> int | None:
     return None
 
 
-def _credit_lines(limits: Message, banked: int | None) -> list[MenuLine]:
-    lines: list[MenuLine] = []
-    if banked is not None:
-        lines.append(MenuLine(f'Banked reset credits: {banked}'))
+def _balance(limits: Message) -> str | None:
     credits = limits.get('credits')
     if isinstance(credits, dict):
         balance = credits.get('balance')
         if credits.get('unlimited') is True:
-            lines.append(MenuLine('Codex credits: unlimited'))
-        elif isinstance(balance, str) and re.fullmatch(r'[0-9]{1,24}(?:\.[0-9]{1,24})?', balance):
-            lines.append(MenuLine(f'Codex credits: {Decimal(balance):,.0f} (not USD)'))
+            return 'unlimited'
+        if isinstance(balance, str) and re.fullmatch(r'[0-9]{1,24}(?:\.[0-9]{1,24})?', balance):
+            return f'{Decimal(balance):,.0f}'
+    return None
+
+
+def credit_lines(balance: str | None, banked: int | None) -> list[MenuLine]:
+    lines: list[MenuLine] = []
+    if balance is not None:
+        suffix = '' if balance == 'unlimited' else ' (not USD)'
+        lines.append(MenuLine(f'Codex credits: {balance}{suffix}'))
+    if banked is not None:
+        lines.append(MenuLine(f'Banked reset credits: {banked}'))
     return lines
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class CodexSnapshot(Snapshot):
+class CodexDisplay(Snapshot):
+    balance: str | None = field(default=None, repr=False)
+    banked_resets: int | None = field(default=None, repr=False)
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class CodexSnapshot(CodexDisplay):
     quota: Quota = field(repr=False)
     resets: tuple[tuple[int, int], ...]
-    banked_resets: int | None = field(default=None, repr=False)
 
 
 @dataclass(frozen=True, slots=True)
@@ -110,8 +122,10 @@ class CodexProvider:
         if selected is None:
             raise CodexError
         banked = _banked_resets(result)
+        balance = _balance(limits)
         if settings.get('show_credits') is True:
-            lines.extend(_credit_lines(limits, banked))
+            lines.extend(credit_lines(balance, banked))
         strip = StripValue(selected, f'Codex {metric} allowance remaining: {selected}')
         quota = Quota(time(), _quota_scope(result), tuple(windows))
-        return CodexSnapshot(strip, tuple(lines), quota=quota, resets=tuple(resets), banked_resets=banked)
+        return CodexSnapshot(strip, tuple(lines), quota=quota, resets=tuple(resets),
+                             balance=balance, banked_resets=banked)
