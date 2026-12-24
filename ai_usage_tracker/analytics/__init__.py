@@ -11,7 +11,7 @@ from typing import Final, Literal, NamedTuple, assert_never
 from ..config import ConfigError, Document, Json, read_document, write_document
 from ..contracts import Snapshot
 from ..paths import state_dir
-from ..providers.codex import CodexSnapshot
+from ..providers.codex import CodexDisplay, CodexSnapshot
 from .claude import ClaudeHistory
 from ..providers.openrouter import OpenRouterSnapshot, OpenRouterUsage
 from .models import AfterAdjustment, Spend as Spend
@@ -97,6 +97,7 @@ class Analytics:
         self.usage: OpenRouterUsage | None = None
         self.resets: dict[int, int] = {}
         self.banked_resets: int | None = None
+        self.codex_balance: str | None = None
         # Live-only provenance. Slot boundaries survive same-slot replacements.
         self.reset_since: dict[int, float] = {}
         self.breaks: dict[int, set[float]] = {18000: set(), 604800: set()}
@@ -149,6 +150,7 @@ class Analytics:
                 self.resets.clear()
                 self.reset_since.clear()
                 self.banked_resets = None
+                self.codex_balance = None
             case other:
                 assert_never(other)
 
@@ -190,6 +192,7 @@ class Analytics:
                         slots.clear()
                 self._keys[1] = scope
                 self.banked_resets = sample.banked_resets
+                self.codex_balance = sample.balance
                 previous_resets = self.resets.copy()
                 self.resets.clear()
                 # Codex emits one menu line per window, followed by its optional reset line.
@@ -237,6 +240,9 @@ class Analytics:
                         case _:
                             return
                     self.invalidate('codex')
+                    if isinstance(sample, CodexDisplay):
+                        self.codex_balance = sample.balance
+                        self.banked_resets = sample.banked_resets
                     self._append(self.codex, quota)
                     self.codex_valid = True
                 save = False

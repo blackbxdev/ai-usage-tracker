@@ -62,9 +62,22 @@ class CodexTests(unittest.TestCase):
         self.assertIn('Session (5h): 0% remaining', lines)
         self.assertIn('Banked reset credits: 2', lines)
         self.assertEqual(snapshot.banked_resets, 2)
+        self.assertEqual(snapshot.balance, '1,235')
         self.assertIn('Codex credits: 1,235 (not USD)', lines)
         self.assertTrue(any(line.startswith('Resets: ') for line in lines))
         self.assertNotIn('private', repr(snapshot))
+
+    def test_optional_balance_is_separate_from_allowance_and_resets(self) -> None:
+        for raw, expected in [({'balance': '0.00'}, '0'), ({'balance': '42.21'}, '42'),
+                              ({'unlimited': True, 'balance': '0'}, 'unlimited'),
+                              ({'balance': '1e20'}, None), ({'balance': '-1'}, None),
+                              ({'balance': True}, None), (None, None)]:
+            with self.subTest(raw=raw):
+                self.reply(rateLimits={'primary': self.week, 'credits': raw})
+                sample = self.provider.poll(self.settings)
+                self.assertEqual(sample.balance, expected)
+                self.assertIsNone(sample.banked_resets)
+                self.assertEqual(sample.strip.text, '74%')
 
     def test_only_bounded_integer_reset_counts_are_available(self) -> None:
         for raw in (True, False, -1, 2**63, 1.5, '3', None, {}, []):

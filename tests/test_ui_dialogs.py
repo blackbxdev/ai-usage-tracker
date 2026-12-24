@@ -5,7 +5,9 @@ import unittest
 if os.environ.get('AI_USAGE_TRACKER_TEST_XVFB') != '1':
     raise unittest.SkipTest('requires isolated Xvfb')
 
+from ai_usage_tracker.contracts import StripValue
 from ai_usage_tracker.ui import OnboardingDialog, SettingsDialog
+from ai_usage_tracker.ui.strip import StripRenderer
 from gi.repository import GLib, Gtk
 
 
@@ -53,6 +55,30 @@ class DialogTests(unittest.TestCase):
             x, y = button.translate_coordinates(dialog, 0, 0)
             self.assertGreaterEqual(dialog.get_allocated_width() - x - button.get_allocated_width(), 16)
             self.assertGreaterEqual(dialog.get_allocated_height() - y - button.get_allocated_height(), 16)
+
+    def test_credits_preview_and_save(self) -> None:
+        self.current['providers']['codex'].update(enabled=True, metric='session')
+        dialog = self.settings()
+        credits = dialog.fields['codex.show_credits']
+        for active, text in ((True, '38% · 13 cr'), (False, '38%')):
+            with self.subTest(active=active):
+                credits.set_active(active)
+                expected = StripRenderer().render({'codex': StripValue(text, '')}, self.current['appearance'])
+                self.assertEqual(dialog.preview.get_pixbuf().get_pixels(), expected.tobytes())
+        self.assertIn('available credits in the panel and menu', credits.get_tooltip_text())
+        self.assertIn('Banked resets appear only in the menu', credits.get_tooltip_text())
+        credits.set_active(True)
+        dialog.response(Gtk.ResponseType.OK)
+        self.assertTrue(self.saved[0]['providers']['codex']['show_credits'])
+
+    def test_validation_returns_to_provider_in_navigation(self) -> None:
+        dialog = self.settings()
+        dialog.fields['codex.critical_percent'].set_text('25')
+        dialog.stack.set_visible_child_name('about')
+        dialog.response(Gtk.ResponseType.OK)
+        self.assertEqual(dialog.navigation.get_selected_row().get_accessible().get_name(), 'Providers')
+        self.assertEqual(dialog.tabs.get_current_page(), 1)
+        self.assertEqual(dialog.get_focus(), dialog.fields['codex.critical_percent'])
 
     def test_save_roundtrip(self) -> None:
         del self.current['updates']

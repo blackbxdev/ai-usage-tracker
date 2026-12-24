@@ -1,5 +1,6 @@
 from .config import Config, default_config
 from .contracts import MenuLine, Settings, Snapshot, StripValue
+from .providers.codex import CodexDisplay, credit_lines
 
 
 def demo_config() -> Config:
@@ -27,5 +28,6 @@ class SampleCodex:
         metric = settings['metric']
         remaining = 74 if metric == 'weekly' else 38
         text = f"{remaining:.{settings['decimals']}f}%"
-        lines = (MenuLine('Credits: 13 (not USD)'),) if settings['show_credits'] else ()
-        return Snapshot(StripValue(text, f'Codex {metric} allowance remaining'), lines)
+        lines = tuple(credit_lines('13', 2)) if settings['show_credits'] else ()
+        return CodexDisplay(StripValue(text, f'Codex {metric} allowance remaining'), lines,
+                            balance='13', banked_resets=2)

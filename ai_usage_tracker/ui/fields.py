@@ -53,7 +53,8 @@ FIELDS = {
         'warning_percent': Field('Warning (%)', 'Warn at this percentage remaining.', 20),
         'critical_percent': Field('Critical (%)', 'Must be lower than the warning level.', 5),
         'cooldown_seconds': Field('Alert cooldown (s)', COOLDOWN, 3600),
-        'show_credits': Field('Show credits', 'Show credits in the menu, not as dollars.', True),
+        'show_credits': Field('Show credits', 'Show available credits in the panel and menu. '
+                                              'Banked resets appear only in the menu.', True),
         'show_models': Field('Show models', 'Include model availability in the menu.', False),
         'decimals': Field('Percentage precision', PRECISION, 0),
     },
