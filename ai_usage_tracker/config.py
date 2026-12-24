@@ -70,6 +70,8 @@ class Updates(TypedDict):
     automatic: bool
     notify: bool
     interval_hours: int
+    channel: str
+    beta_hours: int
 
 
 class Config(TypedDict):
@@ -96,7 +98,7 @@ def default_config() -> Config:
                        'show_icons': True, 'order': ['openrouter', 'codex', 'claude'], 'highlight_burn': True,
                        'icon_paths': {'openrouter': None, 'codex': None, 'claude': None}},
         'notifications': {'enabled': True, 'recovery': True},
-        'updates': {'automatic': True, 'notify': True, 'interval_hours': 24},
+        'updates': {'automatic': True, 'notify': True, 'interval_hours': 24, 'channel': 'stable', 'beta_hours': 1},
         'providers': {
             'claude': {'enabled': False, 'refresh_seconds': 15, 'alerts_enabled': False,
                        'metric': 'session', 'warning_percent': 20, 'decimals': 0},
@@ -118,6 +120,7 @@ def default_config() -> Config:
 
 
 _CHOICES: Final = {
+    'updates.channel': ('stable', 'beta'),
     'general.time_format': ('system', '12h', '24h'),
     'providers.openrouter.credential_source': ('environment', 'keyring'),
     'providers.codex.credential_source': ('cli',),
@@ -137,6 +140,8 @@ def valid_icon_path(value: str) -> bool:
 def _check(path: str, value: Json, default: Json) -> None:
     key = path.rsplit('.', 1)[-1]
     match key:
+        case 'beta_hours':
+            valid = type(value) is int and value in (1, 6, 12, 24)
         case 'interval_hours':
             valid = type(value) is int and value in (12, 24, 48)
         case _ if path.startswith('appearance.icon_paths.'):

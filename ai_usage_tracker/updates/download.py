@@ -14,12 +14,16 @@ def fetch(name: str, limit: int) -> bytes:
     parse(tag)
     host = 'github.com'
     path = f'/blackbxdev/ai-usage-tracker/releases/download/{tag}/{name}'
+    return _transfer(host, path, limit)
+
+
+def _transfer(host: str, path: str, limit: int) -> bytes:
     deadline = monotonic() + 35
     for hop in range(2):
         with closing(HTTPSConnection(host, timeout=5)) as connection:
             connection.request('GET', path, headers={'User-Agent': 'AI Usage Tracker'})
             with connection.getresponse() as response:
-                if not hop and response.status in (302, 303, 307):
+                if host == 'github.com' and not hop and response.status in (302, 303, 307):
                     location = response.getheader('Location', '')
                     url = urlsplit(location)
                     if (len(location) > 8192 or not location.isascii() or '\\' in location

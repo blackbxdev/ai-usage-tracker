@@ -1,12 +1,13 @@
 """Private update cache. Never persist or accept a launch URL."""
 
+import re
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, replace
 
 from .. import config
 from ..paths import state_dir
 
-type Parse = Callable[[str], tuple[int, int, int]]
+type Parse = Callable[[str], tuple[int, ...]]
 DAY = 86400
 
 
@@ -21,10 +22,16 @@ class State:
     skipped: str = ''
     remind_at: int = 0
     reminded: str = ''
+    commit: str = ''
+    beta_unavailable: bool = False
 
-    def save(self) -> None:
+    def save(self, beta: bool = False) -> None:
         try:
-            config.write_document(state_dir() / 'updates.json', asdict(self), replace=True)
+            data = asdict(self)
+            if not beta:
+                del data['commit']
+                del data['beta_unavailable']
+            config.write_document(state_dir() / ('updates-beta.json' if beta else 'updates.json'), data, replace=True)
         except (OSError, config.ConfigError):
             # A read-only state directory must not interrupt provider polling.
             return
@@ -42,9 +49,15 @@ class State:
         return result
 
 
-def load(parse: Parse) -> State:
+def load(parse: Parse, beta: bool = False) -> State:
     try:
-        raw = config.read_document(state_dir() / 'updates.json')
+        raw = config.read_document(state_dir() / ('updates-beta.json' if beta else 'updates.json'))
+        if not beta:
+            raw['commit'] = ''
+            raw['beta_unavailable'] = False
+        raw.setdefault('beta_unavailable', False)
+        if type(raw['beta_unavailable']) is not bool:
+            return State()
         if raw.keys() != asdict(State()).keys():
             return State()
 
@@ -69,10 +82,13 @@ def load(parse: Parse) -> State:
         success = timestamp('last_success') if raw['last_success'] is not None else None
         retry = timestamp('retry_at')
         latest = tag('tag')
+        commit = raw['commit']
+        if not isinstance(commit, str) or not re.fullmatch('[0-9a-f]{40}' if '-beta.' in latest else '', commit):
+            return State()
         if (bool(latest) != (success is not None) or (success is not None and success > checked)
                 or (retry and retry < checked + 3600) or (not retry and success != checked)):
             return State()
         return State(checked, success, retry, latest, notes, tag('notified'), tag('skipped'),
-                     timestamp('remind_at'), tag('reminded'))
+                     timestamp('remind_at'), tag('reminded'), commit, raw['beta_unavailable'])
     except (OSError, ValueError):
         return State()
