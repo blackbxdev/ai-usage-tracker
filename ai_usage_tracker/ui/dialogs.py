@@ -11,6 +11,7 @@ from .editor import Apply, EditDialog, Migrate, Probe, SaveKey, populate
 from .fields import FIELDS, ORDERS, PROVIDERS, Field, section
 from .claude import Connection, Monitor
 from .icon_picker import IconPicker
+from .settings_layout import Groups, PAGES, sidebar, style
 from .updates import Installer, Updates, UpdatesPage
 
 
@@ -32,7 +33,7 @@ def timezone_picker() -> Gtk.ComboBoxText:
     entry.set_completion(completion)
     entry.set_placeholder_text('Search by city')
     entry.set_max_length(128)
-    entry.set_width_chars(23)
+    entry.set_width_chars(17)
     return combo
 
 
@@ -65,7 +66,8 @@ class Form(EditDialog):
         grid.insert_row(1)
         grid.attach(self.connection.status, 0, 1, 2, 1)
 
-    def _group(self, group: str, *, compact: bool = False) -> Gtk.Grid:
+    def _group(self, group: str, *, compact: bool = False) -> Gtk.Widget:
+        groups = None if compact else Groups(group)
         grid = Gtk.Grid(column_spacing=14, row_spacing=8)
         title = PROVIDERS.get(group, group.capitalize())
         heading = Gtk.Label(label=f'<b>{title}</b>', use_markup=True, xalign=0, hexpand=True)
@@ -88,18 +90,25 @@ class Form(EditDialog):
             if key == 'enabled' and group in PROVIDERS:
                 self.opt_ins[group] = widget
                 widget.get_accessible().set_name(f'Monitor {title}')
-                grid.attach(widget, 1, 0, 1, 1)
-                continue
-            if compact:
+                if compact:
+                    grid.attach(widget, 1, 0, 1, 1)
+                    continue
+            if groups is not None:
+                if isinstance(container, Gtk.Entry) and key != 'workspace_id':
+                    widget.set_width_chars(8)
+                    widget.set_alignment(1)
+                grid = groups.field(key, field, container)
+                row = 1
+            else:
                 widget.set_size_request(180, -1)
-            label = Gtk.Label(label=field.label, xalign=0, hexpand=True, tooltip_text=field.help)
-            label.set_mnemonic_widget(widget)
-            grid.attach(label, 0, row, 1, 1)
-            grid.attach(container, 1, row, 1, 1)
-            info = Gtk.Image.new_from_icon_name('dialog-information-symbolic', Gtk.IconSize.MENU)
-            info.set_tooltip_text(field.help)
-            grid.attach(info, 2, row, 1, 1)
-            row += 1
+                label = Gtk.Label(label=field.label, xalign=0, hexpand=True, tooltip_text=field.help)
+                label.set_mnemonic_widget(widget)
+                grid.attach(label, 0, row, 1, 1)
+                grid.attach(container, 1, row, 1, 1)
+                info = Gtk.Image.new_from_icon_name('dialog-information-symbolic', Gtk.IconSize.MENU)
+                info.set_tooltip_text(field.help)
+                grid.attach(info, 2, row, 1, 1)
+                row += 1
             if key == 'credential_source' and group == 'openrouter':
                 self.key_label = Gtk.Label(label='New key for keyring', xalign=0, no_show_all=True)
                 grid.attach(self.key_label, 0, row, 1, 1)
@@ -109,13 +118,17 @@ class Form(EditDialog):
                 button = self.buttons[group] = Gtk.Button(label='Test connection')
                 button.set_tooltip_text(f'Contact {title} once with these settings, without saving.')
                 button.connect('clicked', self._test, group)
-                self.status[group] = Gtk.Label(label='Test unavailable', xalign=0)
+                if groups is not None:
+                    grid = groups.row()
+                    row = 0
+                    button.set_valign(Gtk.Align.CENTER)
+                self.status[group] = Gtk.Label(label='Test unavailable', xalign=0, hexpand=True)
                 grid.attach(self.status[group], 0, row, 1, 1)
                 grid.attach(button, 1, row, 1, 1)
                 row += 1
-        return grid
+        return groups if groups is not None else grid
 
-    def _preview(self) -> None:
+    def _preview(self, parent: Gtk.Box) -> None:
         row = Gtk.Box(spacing=16, margin=12, halign=Gtk.Align.CENTER)
         row.add(Gtk.Label(label='Sample strip'))
         self.preview = Gtk.Image()
@@ -126,7 +139,7 @@ class Form(EditDialog):
         self.high_spend = Gtk.CheckButton(label='Simulate high spend')
         self.high_spend.connect('toggled', self._changed, 'preview')
         row.add(self.high_spend)
-        self.get_content_area().pack_start(row, False, False, 0)
+        parent.pack_start(row, False, False, 0)
         self._ready()
 
 
@@ -169,31 +182,36 @@ class SettingsDialog(Form):
             current = {**current, 'updates': {}}
         super().__init__('AI Usage Tracker Settings', current, apply, test_provider=test_provider,
                          save_key=save_key, migrate=migrate)
-        self.set_default_size(700, 690)
+        style(self)
+        work = self.get_display().get_primary_monitor() or self.get_display().get_monitor(0)
+        area = work.get_workarea()
+        self.set_default_size(min(980, area.width - 32), min(790, area.height - 80))
         actions = self.get_widget_for_response(Gtk.ResponseType.OK).get_parent()
         actions.set_margin_end(16)
         actions.set_margin_bottom(16)
         self.stack = Gtk.Stack(hexpand=True, vexpand=True)
         body = Gtk.Box()
-        body.add(Gtk.StackSidebar(stack=self.stack))
-        body.add(self.stack)
+        pane = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        title = Gtk.Label(name='page-title', xalign=0, margin_start=24, margin_top=22)
+        pane.add(title)
+        pane.add(self.stack)
         self.get_content_area().pack_start(body, True, True, 0)
-        for page in ('general', 'providers', 'appearance', 'notifications', 'updates', 'advanced', 'about'):
+        for page in PAGES:
             if page == 'updates' and updates is None:
                 continue
             if page == 'providers':
                 self.tabs = Gtk.Notebook()
                 self.stack.add_titled(self.tabs, page, 'Providers')
                 for key, name in PROVIDERS.items():
-                    scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
+                    scroll = Gtk.ScrolledWindow()
                     grid = self._group(key)
-                    grid.set_border_width(16)
+                    grid.set_border_width(24)
                     scroll.add(grid)
                     self.tabs.append_page(scroll, Gtk.Label(label=name))
                 continue
-            scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
+            scroll = Gtk.ScrolledWindow()
             self.stack.add_titled(scroll, page, page.capitalize())
-            box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=20, margin=24)
+            box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=20, margin=24, margin_top=10)
             scroll.add(box)
             if page == 'about':
                 populate_about(box)
@@ -203,15 +221,25 @@ class SettingsDialog(Form):
                 box.set_spacing(12)
                 self.updates_page = UpdatesPage(updates, clock, installer)
                 box.add(self.updates_page)
-                box.add(Gtk.Label(label='<b>Preferences</b>', use_markup=True, xalign=0))
             box.add(self._group(page))
             if page == 'general':
                 box.add(self.migrate_button)
             if page == 'appearance':
                 self.icons = IconPicker(lambda: self._changed(None, 'appearance'))
                 box.add(self.icons)
-        self._preview()
+        rail, self.navigation = sidebar(self.stack, title)
+        body.add(rail)
+        body.add(pane)
+        sample = Gtk.ScrolledWindow(vscrollbar_policy=Gtk.PolicyType.NEVER)
+        pane.pack_start(sample, False, False, 0)
+        sample_box = Gtk.Box()
+        sample.add(sample_box)
+        self._preview(sample_box)
+        for child in (self.error, actions.get_parent()):
+            self.get_content_area().remove(child)
+            pane.pack_start(child, False, False, 0)
         row = self.preview.get_parent()
+        row.set_hexpand(True)
         row.show_all()
         row.set_no_show_all(True)
         self.stack.connect('notify::visible-child-name', lambda stack, _: row.set_visible(
@@ -234,4 +262,4 @@ class OnboardingDialog(Form):
             box.add(Gtk.Separator())
             box.add(self._group(key, compact=True))
         box.add(self.migrate_button)
-        self._preview()
+        self._preview(self.get_content_area())

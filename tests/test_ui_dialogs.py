@@ -54,6 +54,26 @@ class DialogTests(unittest.TestCase):
             self.assertGreaterEqual(dialog.get_allocated_width() - x - button.get_allocated_width(), 16)
             self.assertGreaterEqual(dialog.get_allocated_height() - y - button.get_allocated_height(), 16)
 
+    def test_credits_preview_and_save(self) -> None:
+        self.current['providers']['codex']['enabled'] = True
+        dialog = self.settings()
+        before = dialog.preview.get_pixbuf().get_width()
+        credits = dialog.fields['codex.show_credits']
+        credits.set_active(True)
+        self.assertIn('panel and menu', credits.get_tooltip_text())
+        self.assertGreater(dialog.preview.get_pixbuf().get_width(), before)
+        dialog.response(Gtk.ResponseType.OK)
+        self.assertTrue(self.saved[0]['providers']['codex']['show_credits'])
+
+    def test_validation_returns_to_provider_in_navigation(self) -> None:
+        dialog = self.settings()
+        dialog.fields['codex.critical_percent'].set_text('25')
+        dialog.stack.set_visible_child_name('about')
+        dialog.response(Gtk.ResponseType.OK)
+        self.assertEqual(dialog.navigation.get_selected_row().get_accessible().get_name(), 'Providers')
+        self.assertEqual(dialog.tabs.get_current_page(), 1)
+        self.assertEqual(dialog.get_focus(), dialog.fields['codex.critical_percent'])
+
     def test_save_roundtrip(self) -> None:
         del self.current['updates']
         self.current['providers']['codex']['unknown'] = 'not a setting'
