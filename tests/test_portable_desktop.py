@@ -64,7 +64,53 @@ class DesktopSmoke(unittest.TestCase):
             path.mkdir(parents=True)
             (path / '__init__.py').touch()
         self.assertEqual(desktop.phases(self.root, 'macos'), ['backend', 'qtapp'])
-        self.assertEqual(desktop.phases(self.root, 'windows'), ['backend', 'qtapp', 'windows'])
+        self.assertEqual(desktop.phases(self.root, 'windows'), ['backend', 'qtapp', 'windows', 'combined'])
+
+    def test_combined_requires_matching_pair(self) -> None:
+        for shell in ('windows', 'macos'):
+            root = self.root / shell
+            for package in (shell, 'qtapp'):
+                path = root / 'ai_usage_tracker' / package
+                path.mkdir(parents=True)
+                (path / '__init__.py').touch()
+                if package == shell:
+                    self.assertEqual(desktop.phases(root, shell), ['backend', shell])
+            self.assertEqual(desktop.phases(root, shell), ['backend', 'qtapp', shell, 'combined'])
+            (root / 'ai_usage_tracker' / shell / '__init__.py').unlink()
+            with self.assertRaises(FileNotFoundError):
+                desktop.phases(root, shell, ('qtapp', shell))
+
+    def test_combined_requires_ordered_evidence_and_clean_exit(self) -> None:
+        steps = ['render', 'settings', 'refresh', 'quit', 'teardown', 'completed combined']
+        for index in range(len(steps)):
+            self.worker.write_text(f'print(*{steps[:index] + steps[index+1:]!r}, sep="\\n")')
+            with self.subTest(missing=steps[index]), self.assertRaises(RuntimeError):
+                desktop.run(self.worker, 'combined')
+        code = f'print(*{steps!r}, sep="\\n")'
+        self.worker.write_text(code)
+        with patch('builtins.print') as evidence:
+            desktop.run(self.worker, 'combined')
+            evidence.assert_called_once_with('Combined evidence:', ' -> '.join(steps[:-1]), flush=True)
+        self.worker.write_text(code + '; raise SystemExit(1)')
+        with self.assertRaises(subprocess.CalledProcessError):
+            desktop.run(self.worker, 'combined')
+
+    def test_combined_failure_fails_each_runner_after_isolated_passes(self) -> None:
+        for platform, shell in (('win32', 'windows'), ('darwin', 'macos')):
+            for error in (RuntimeError('missing evidence'), subprocess.CalledProcessError(1, 'worker'),
+                          subprocess.TimeoutExpired('worker', 45)):
+                with (self.subTest(shell=shell, error=error), patch.object(desktop, 'sys') as system,
+                      patch.object(desktop.platform, 'machine', return_value='AMD64'),
+                      patch.object(desktop, 'baseline', return_value=()),
+                      patch.object(desktop, 'phases', return_value=['backend', 'qtapp', shell, 'combined']),
+                      patch.object(desktop, 'run', side_effect=[None, None, None, error]) as run,
+                      patch('builtins.print')):
+                    system.platform, system.version_info, system.argv = platform, (3, 12), ['ci', 'x64']
+                    with self.assertRaises(ExceptionGroup) as group:
+                        desktop.main()
+                    self.assertEqual(group.exception.exceptions, (error,))
+                    self.assertEqual([call.args[1] for call in run.call_args_list],
+                                     ['backend', 'qtapp', shell, 'combined'])
 
     def test_missing_expected_module(self) -> None:
         with self.assertRaises(FileNotFoundError):

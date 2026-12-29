@@ -2,6 +2,7 @@ import sys
 import threading
 import traceback
 from collections.abc import Callable
+from contextlib import ExitStack
 from importlib import import_module
 from pathlib import Path
 from unittest.mock import Mock, patch
@@ -102,6 +103,18 @@ def qt_host(done: Callable[[], None]) -> None:
     host.apply(draft, MODES[1])
 
 
+def trigger(shell, label: str) -> None:
+    if WINDOWS:
+        action, = [a for a in shell.backend.popup.actions() if a.text() == label]
+        assert action.isEnabled()
+        action.trigger()
+    else:
+        menu = shell.bar.menu
+        index = menu.indexOfItemWithTitle_(label)
+        assert index >= 0 and menu.itemAtIndex_(index).isEnabled()
+        menu.performActionForItemAtIndex_(index)
+
+
 def native_shell(name: str) -> None:
     from ai_usage_tracker.config import default_config
     from ai_usage_tracker.contracts import Snapshot, StripValue
@@ -120,17 +133,6 @@ def native_shell(name: str) -> None:
         views = {'openrouter': Snapshot(StripValue(balance, 'Balance'), links=(DASHBOARD,)),
                  'codex': Snapshot(StripValue('74%', 'Weekly'))}
         shell.render(views, config, mode)
-
-    def trigger(label: str) -> None:
-        if WINDOWS:
-            action, = [a for a in shell.backend.popup.actions() if a.text() == label]
-            assert action.isEnabled()
-            action.trigger()
-        else:
-            menu = shell.bar.menu
-            index = menu.indexOfItemWithTitle_(label)
-            assert index >= 0 and menu.itemAtIndex_(index).isEnabled()
-            menu.performActionForItemAtIndex_(index)
 
     try:
         assert isinstance(shell.services, Services)
@@ -154,16 +156,16 @@ def native_shell(name: str) -> None:
                 assert any(balance in label for label in labels)
                 assert any('74%' in label for label in labels)
                 if balance == '$42':
-                    trigger('Refresh Now')
+                    trigger(shell, 'Refresh Now')
                     refresh.assert_called_once_with()
                     refresh.reset_mock()
-            trigger(DASHBOARD.label)
+            trigger(shell, DASHBOARD.label)
             opened.assert_called_once_with(DASHBOARD.url)
             opened.reset_mock()
-            trigger('Open Settings' if WINDOWS else 'Settings…')
+            trigger(shell, 'Open Settings' if WINDOWS else 'Settings…')
             settings.assert_called_once_with()
             settings.reset_mock()
-        trigger('Quit' if WINDOWS else 'Quit AI Usage Tracker')
+        trigger(shell, 'Quit' if WINDOWS else 'Quit AI Usage Tracker')
         quit_app.assert_called_once_with()
     finally:
         shell.close()
@@ -188,6 +190,7 @@ def main(phase: str) -> None:
         app.exit(1)
 
     sys.excepthook = fail
+    sys.unraisablehook = lambda args: fail(args.exc_type, args.exc_value, args.exc_traceback)
     threading.excepthook = lambda args: fail(args.exc_type, args.exc_value, args.exc_traceback)
 
     def done() -> None:
@@ -204,6 +207,11 @@ def main(phase: str) -> None:
         elif phase == 'qtapp':
             qt_host(done)
             return
+        elif phase == 'combined':
+            from tools.ci.desktop_combined import combined
+
+            combined(resources, trigger, done)
+            return
         elif phase == ('windows' if WINDOWS else 'macos'):
             native_shell(phase)
         else:
@@ -212,7 +220,8 @@ def main(phase: str) -> None:
 
     QTimer.singleShot(0, exercise)
     QTimer.singleShot(15000, lambda: app.exit(2))
-    status = app.exec()
+    with ExitStack() as resources:
+        status = app.exec()
     if status or failed or not completed:
         raise RuntimeError(f'{phase} failed, exited early or timed out ({status})')
     print('completed', phase)
