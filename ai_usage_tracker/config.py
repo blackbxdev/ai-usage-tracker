@@ -220,9 +220,15 @@ def _unique(pairs: list[tuple[str, Json]]) -> Document:
 
 def read_document(path: Path) -> Document:
     """Only read small regular files, never a linked app directory or file."""
-    if path.parent.is_symlink() or not stat.S_ISREG(path.lstat().st_mode):
+    if path.parent.is_symlink() or path.parent.is_junction():
+        raise ConfigError('Expected a real app directory')
+    info = path.lstat()
+    if not stat.S_ISREG(info.st_mode) or path.is_junction():
         raise ConfigError('Expected a regular file')
-    with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), 'rb') as stream:
+    flags = os.O_BINARY if os.name == 'nt' else os.O_NOFOLLOW | os.O_NONBLOCK
+    with os.fdopen(os.open(path, os.O_RDONLY | flags), 'rb') as stream:
+        if not os.path.samestat(info, os.fstat(stream.fileno())):
+            raise ConfigError('File changed while opening')
         raw = stream.read(1_048_577)
     if len(raw) > 1_048_576:
         raise ConfigError('JSON file too large')
@@ -238,7 +244,7 @@ def read_document(path: Path) -> Document:
 def write_document(path: Path, data: Config | Document, *, replace: bool) -> None:
     """Publish a complete private file; hard-link creation cannot clobber a concurrent writer."""
     path.parent.mkdir(mode=0o700, exist_ok=True, parents=True)
-    if path.parent.is_symlink():
+    if path.parent.is_symlink() or path.parent.is_junction():
         raise ConfigError('Expected a real app directory')
     stream = NamedTemporaryFile('w', encoding='utf-8', dir=path.parent, delete=False)
     try:
