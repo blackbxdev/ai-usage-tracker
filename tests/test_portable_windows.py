@@ -80,6 +80,21 @@ class WindowsTray(unittest.TestCase):
         first.close.assert_called_once()
         self.assertFalse(self.shell.icons)
 
+    def test_second_update_failure_restores_both_badges_then_retries(self):
+        self.render()
+        router, codex = self.created
+        before = [icon.update.call_args.args[0] for icon in self.created]
+        self.views['openrouter'] = Snapshot(StripValue('$99', 'Balance'))
+        self.views['codex'] = Snapshot(StripValue('77%', 'Weekly'))
+        codex.update.side_effect = [RuntimeError('display'), None, None]
+        with self.assertRaisesRegex(RuntimeError, 'display'):
+            self.render()
+        self.assertEqual([icon.update.call_args.args[0] for icon in self.created], before)
+        self.backend.menu.assert_called_once()
+        self.render()
+        self.assertIn('$99', router.update.call_args.args[0].tip)
+        self.assertIn('77%', codex.update.call_args.args[0].tip)
+
     def test_cleanup_continues_after_error(self):
         self.render()
         router, codex = self.created

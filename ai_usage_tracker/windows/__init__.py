@@ -69,9 +69,11 @@ class Shell:
     def __init__(self, backend: Backend) -> None:
         self.backend = backend
         self.icons: dict[str, Icon] = {}
+        self._badges: dict[str, Badge] = {}
         self.closed = False
         self.services = Services(load_key=services.load_key, save_key=services.save_key,
-                                 set_login=services.set_login, notify=self.notify, open_url=services.open_url)
+                                 set_login=services.set_login, change_login=services.change_login,
+                                 notify=self.notify, open_url=services.open_url)
 
     def notify(self, alert: Alert) -> None:
         if not self.icons:
@@ -96,11 +98,15 @@ class Shell:
                 if icon is None:
                     icon = self.backend.create()
                     rollback.callback(icon.close)
+                else:
+                    # A native update can fail after changing the image but before the tooltip.
+                    rollback.callback(icon.update, self._badges[key])
                 icon.update(badge)
                 updated[key] = icon
             self.backend.menu(groups)
             rollback.pop_all()
         previous, self.icons = self.icons, updated
+        self._badges = badges
         with ExitStack() as retired:
             for key in previous.keys() - updated.keys():
                 retired.callback(previous[key].close)
@@ -114,6 +120,7 @@ class Shell:
             for icon in self.icons.values():
                 cleanup.callback(icon.close)
             self.icons.clear()
+            self._badges.clear()
 
 
 def create_shell(*, refresh: Callable[[], None], settings: Callable[[], None],

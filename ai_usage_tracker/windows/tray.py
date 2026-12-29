@@ -93,7 +93,9 @@ class TrayIcon:
         dark = QApplication.palette().window().color().lightness() < 128
         state = (badge, dark, QApplication.primaryScreen().devicePixelRatio())
         if self.last != state:
-            self.tray.setIcon(draw(badge.primary, dark))
+            image = draw(badge.primary, dark)
+            self.last = None
+            self.tray.setIcon(image)
             self.tray.setToolTip(badge.tip.encode('utf-16-le')[:254].decode('utf-16-le', 'ignore'))
             self.tray.show()
             self.last = state
@@ -124,11 +126,14 @@ class Tray:
     def menu(self, groups: tuple[Group, ...]) -> None:
         if self.groups == groups:
             return
+        # Decode every image before touching the shared live menu or its cache.
+        titles = [(group, QIcon(QPixmap.fromImage(artwork(group)))) for group in groups]
+        self.groups = None
         self.popup.clear()
-        for group in groups:
+        for group, icon in titles:
             title = self.popup.addAction(group.title.replace('&', '&&'))
             title.setEnabled(False)
-            title.setIcon(QIcon(QPixmap.fromImage(artwork(group))))
+            title.setIcon(icon)
             for line in group.lines:
                 self.popup.addAction(line.replace('&', '&&')).setEnabled(False)
             for link in group.links:
