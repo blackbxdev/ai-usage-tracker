@@ -1,0 +1,9 @@
+# CI only. Qt Widgets uses Essentials (LGPLv3/commercial); no Addons needed.
+PySide6-Essentials==6.10.2
+shiboken6==6.10.2
+tzdata==2025.3
+pywin32==311 ; sys_platform == 'win32'
+pyobjc-core==11.1 ; sys_platform == 'darwin'
+pyobjc-framework-Cocoa==11.1 ; sys_platform == 'darwin'
+pyobjc-framework-Security==11.1 ; sys_platform == 'darwin'
+pyobjc-framework-UserNotifications==11.1 ; sys_platform == 'darwin'

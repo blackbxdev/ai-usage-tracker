@@ -1,0 +1,71 @@
+import os
+import platform
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+
+def phases(root: Path, shell: str, previous: tuple[str, ...] = ()) -> list[str]:
+    """Allow not-yet-landed components, never broken or removed packages."""
+    plan = ['backend']
+    for package, name in (('qtapp', 'qt'), (shell, shell)):
+        folder = root / 'ai_usage_tracker' / package
+        if (folder / '__init__.py').is_file():
+            plan.append(package)
+            continue
+        if (package in previous or folder.exists() or folder.with_suffix('.py').exists()
+                or (root / f'requirements-{name}.txt').exists() or (root / 'tools' / name).exists()
+                or any((root / 'tests').glob(f'test_portable_{name}*.py'))):
+            raise FileNotFoundError(f'Expected candidate package: {package}')
+    return plan
+
+
+def run(worker: Path, phase: str, timeout: float = 45) -> None:
+    """Require clean exit and positive completion after the event loop returns."""
+    with tempfile.TemporaryDirectory() as home:
+        keep = ('PATH', 'SYSTEMROOT', 'WINDIR', 'COMSPEC', 'PATHEXT', 'LANG')
+        env = {key: os.environ[key] for key in keep if key in os.environ}
+        env.update(dict.fromkeys(('HOME', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'TMP', 'TEMP',
+                                  'TMPDIR', 'XDG_CONFIG_HOME', 'XDG_STATE_HOME', 'XDG_CACHE_HOME',
+                                  'XDG_DATA_HOME', 'CLAUDE_CONFIG_DIR'), home))
+        result = subprocess.run([sys.executable, '-IB', str(worker.resolve()), phase],
+                                cwd=home, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                check=True, timeout=timeout)
+        if result.stdout.strip() != f'completed {phase}'.encode():
+            raise RuntimeError(f'{phase}: missing or unexpected completion evidence')
+
+
+def main() -> None:
+    machine = platform.machine().lower()
+    arch = 'x64' if machine in ('amd64', 'x86_64') else machine
+    shell = {'win32': 'windows', 'darwin': 'macos'}.get(sys.platform)
+    if not shell or sys.argv[1:] != [arch] or sys.version_info[:2] != (3, 12):
+        raise SystemExit(f'Unexpected runner: {sys.platform} {arch} {platform.python_version()}')
+    root = Path(__file__).resolve().parents[2]
+    # First parent is integration on PR merge refs. Only inspect names, not code.
+    previous = subprocess.check_output(
+        ['git', 'ls-tree', '--name-only', 'HEAD^1:ai_usage_tracker'], cwd=root,
+        text=True, timeout=10).splitlines()
+    plan = phases(root, shell, tuple(previous))
+    missing = sorted({'qtapp', shell}.difference(plan))
+    if missing:
+        print('::warning::PARTIAL coverage; not in candidate: ' + ', '.join(missing), flush=True)
+    failures = []
+    for phase in plan:
+        print(f'Running {phase} on {shell} {arch}', flush=True)
+        try:
+            run(Path(__file__).with_name('desktop_worker.py'), phase)
+        except (RuntimeError, subprocess.SubprocessError) as error:
+            failures.append(error)
+            print(f'::error::{phase} failed: {error}', flush=True)
+        else:
+            print(f'Passed: {phase}', flush=True)
+    if failures:
+        raise ExceptionGroup('Desktop checks failed', failures)
+    if not missing:
+        print('Qt host and native shell passed independent smoke probes')
+
+
+if __name__ == '__main__':
+    main()
