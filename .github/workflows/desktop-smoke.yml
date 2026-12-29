@@ -28,10 +28,13 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-          fetch-depth: 2
+          fetch-depth: 0
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: '3.12'
           architecture: ${{ matrix.arch }}
       - run: 'python -I -m pip install --only-binary=:all: --no-input -r tools/ci/desktop.txt'
       - run: python -IB tools/ci/desktop.py ${{ matrix.arch }}
+        env:
+          PUSH_BEFORE: ${{ github.event.before }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
