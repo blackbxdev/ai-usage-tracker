@@ -38,6 +38,8 @@ def phases(root: Path, shell: str, previous: tuple[str, ...] = ()) -> list[str]:
                 or (root / f'requirements-{name}.txt').exists() or (root / 'tools' / name).exists()
                 or any((root / 'tests').glob(f'test_portable_{name}*.py'))):
             raise FileNotFoundError(f'Expected candidate package: {package}')
+    if 'qtapp' in plan and shell in plan:
+        plan.append('combined')
     return plan
 
 
@@ -52,8 +54,11 @@ def run(worker: Path, phase: str, timeout: float = 45) -> None:
         result = subprocess.run([sys.executable, '-IB', str(worker.resolve()), phase],
                                 cwd=home, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                 check=True, timeout=timeout)
-        if result.stdout.strip() != f'completed {phase}'.encode():
+        steps = [b'render', b'settings', b'refresh', b'quit', b'teardown'] if phase == 'combined' else []
+        if result.stdout.splitlines() != [*steps, f'completed {phase}'.encode()]:
             raise RuntimeError(f'{phase}: missing or unexpected completion evidence')
+        if steps:
+            print('Combined evidence:', b' -> '.join(steps).decode(), flush=True)
 
 
 def main() -> None:
@@ -80,7 +85,7 @@ def main() -> None:
     if failures:
         raise ExceptionGroup('Desktop checks failed', failures)
     if not missing:
-        print('Qt host and native shell passed independent smoke probes')
+        print('Qt host and native shell passed independent and combined smoke probes')
 
 
 if __name__ == '__main__':
