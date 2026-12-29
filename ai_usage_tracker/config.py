@@ -4,8 +4,9 @@ import json
 import os
 import re
 import stat
+import sys
 from decimal import Decimal
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 from tempfile import NamedTemporaryFile
 from typing import Final, TypeGuard, TypedDict
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -132,9 +133,20 @@ _BOUNDS: Final = {'font_size': (1, 128), 'icon_size': (1, 256), 'icon_gap': (0, 
 
 
 def valid_icon_path(value: str) -> bool:
-    return (0 < len(value) <= 4096 and value.isprintable() and value.startswith('/')
-            and not value.startswith('//') and '..' not in Path(value).parts
-            and Path(value).suffix.lower() == '.png')
+    if not 0 < len(value) <= 4096 or not value.isprintable():
+        return False
+    if sys.platform == 'win32':
+        path = PureWindowsPath(value)
+        if not re.fullmatch(r'[A-Za-z]:', path.drive) or not path.is_absolute():
+            return False
+        if not value.lower().endswith('.png') or path.suffix.lower() != '.png':
+            return False
+        return all(not part.endswith((' ', '.')) and not re.search(r'[<>:"|?*]', part)
+                   and not re.fullmatch(r'CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|(?:COM|LPT)[1-9¹²³]',
+                                        part.partition('.')[0].rstrip().upper()) for part in path.parts[1:])
+    posix = PurePosixPath(value)
+    return (value.startswith('/') and not value.startswith('//') and '..' not in posix.parts
+            and posix.suffix.lower() == '.png')
 
 
 def _check(path: str, value: Json, default: Json) -> None:

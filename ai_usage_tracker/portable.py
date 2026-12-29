@@ -121,11 +121,11 @@ class Runtime:
         checked = config.validate_config(draft)
         old = bool(self._current['general']['launch_on_login'])
         new = bool(checked['general']['launch_on_login'])
-        if old != new:
-            self.services.set_login(new)
         try:
+            if old != new:
+                self.services.set_login(new)
             config.save_config(checked)
-        except (OSError, config.ConfigError):
+        except (OSError, RuntimeError, config.ConfigError):
             if old != new:
                 self.services.set_login(old)
             raise
@@ -138,7 +138,6 @@ class Runtime:
             self.analytics.claude.current = None
         if not checked['providers']['openrouter']['enabled']:
             self._readings = Readings(self._notify)
-        self._retire_router()
         self._current = checked
         self.first_launch = False
         self.scheduler.configure(checked)

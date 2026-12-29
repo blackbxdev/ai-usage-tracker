@@ -6,9 +6,8 @@ from collections.abc import Generator, Iterator, Mapping
 from contextlib import closing, suppress
 from selectors import DefaultSelector, EVENT_READ
 from subprocess import DEVNULL, PIPE, Popen, TimeoutExpired
-from time import monotonic
-from queue import Empty, SimpleQueue
-from threading import Thread
+from errno import EAGAIN, EINVAL
+from time import monotonic, sleep
 
 type Message = Mapping[str, object]
 _ENV_KEYS = ('PATH', 'HOME', 'CODEX_HOME', 'LANG', 'TMPDIR', 'XDG_CONFIG_HOME',
@@ -22,35 +21,20 @@ class CodexError(RuntimeError):
 
 
 def _pipe_chunks(fd: int, deadline: float) -> Iterator[bytes]:
-    chunks: SimpleQueue[bytes] = SimpleQueue()
-    source = os.fdopen(os.dup(fd), 'rb', buffering=0)
-
-    def read() -> None:
-        budget = 256 * 1024
+    os.set_blocking(fd, False)
+    budget = 256 * 1024
+    while budget and monotonic() < deadline:
         try:
-            with source, suppress(OSError):
-                while budget and monotonic() < deadline:
-                    chunk = source.read(min(8192, budget))
-                    if not chunk:
-                        break
-                    budget -= len(chunk)
-                    chunks.put(chunk)
-        finally:
-            chunks.put(b'')
-
-    try:
-        Thread(target=read, daemon=True).start()
-    except RuntimeError:
-        source.close()
-        raise CodexError from None
-    try:
-        while monotonic() < deadline:
-            chunk = chunks.get(timeout=max(0, deadline - monotonic()))
-            if not chunk:
-                break
-            yield chunk
-    except Empty:
-        raise CodexError from None
+            chunk = os.read(fd, min(8192, budget))
+        except OSError as error:
+            if error.errno != EAGAIN and not (os.name == 'nt' and error.errno == EINVAL):
+                raise CodexError from None
+            sleep(min(0.01, max(0, deadline - monotonic())))
+            continue
+        if not chunk:
+            break
+        budget -= len(chunk)
+        yield chunk
     raise CodexError
 
 

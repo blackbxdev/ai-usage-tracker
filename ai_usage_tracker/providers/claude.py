@@ -6,7 +6,7 @@ from pathlib import Path
 import json
 import os
 from dataclasses import dataclass
-from time import time
+from time import monotonic, sleep, time
 from typing import BinaryIO, Final
 
 from ..config import ConfigError, Document, Json, _unique, load_config, read_document, write_document
@@ -74,7 +74,16 @@ def _locked(folder: Path) -> Iterator[None]:
         if folder.is_symlink() or folder.is_junction():
             raise ConfigError('Expected a real app directory')
         lock = folder / 'claude.lock'
-        fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_TEMPORARY, 0o600)
+        deadline = monotonic() + 2
+        while True:
+            try:
+                fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_TEMPORARY, 0o600)
+                break
+            except (FileExistsError, PermissionError):
+                remaining = deadline - monotonic()
+                if remaining <= 0:
+                    raise TimeoutError('Claude capture busy') from None
+                sleep(min(0.01, remaining))
         try:
             yield
         finally:

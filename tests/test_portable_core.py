@@ -70,6 +70,74 @@ from ai_usage_tracker.portable import Runtime
             runtime.apply(draft)
         self.assertEqual(calls, [True, False])
 
+    def test_partial_login_failure(self) -> None:
+        from ai_usage_tracker.portable import Runtime, Services
+        calls: list[bool] = []
+
+        def change(enabled: bool) -> None:
+            calls.append(enabled)
+            if enabled:
+                raise OSError('partial change')
+
+        runtime = Runtime(inline, Services(set_login=change))
+        draft = runtime.current
+        draft['general']['launch_on_login'] = True
+        with self.assertRaisesRegex(OSError, 'partial change'):
+            runtime.apply(draft)
+        self.assertEqual(calls, [True, False])
+        self.assertFalse(runtime.current['general']['launch_on_login'])
+        self.assertFalse(paths.config_path().exists())
+
+    def test_unchanged_router_keeps_reading_and_pending_refresh(self) -> None:
+        from ai_usage_tracker.portable import Runtime
+        pending: list[tuple[Work, Complete]] = []
+        runtime = Runtime(lambda w, c: pending.append((w, c)), adapters=(SampleOpenRouter(),))
+        runtime.apply(demo_config())
+        runtime.tick()
+        work, complete = pending.pop()
+        self.assertTrue(complete(work()))
+        runtime.tick(force=True)
+        work, complete = pending.pop()
+        runtime.apply(runtime.current)
+        self.assertEqual(runtime.views()['openrouter'].strip.text, '$42.75')
+        self.assertTrue(complete(work()))
+
+    def test_credential_changes_reject_inflight_router(self) -> None:
+        from ai_usage_tracker.portable import Runtime, Services
+        pending: list[tuple[Work, Complete]] = []
+        runtime = Runtime(lambda w, c: pending.append((w, c)), Services(save_key=lambda _: None),
+                          adapters=(SampleOpenRouter(),))
+        runtime.apply(demo_config())
+        runtime.tick()
+        work, complete = pending.pop()
+        result = work()
+        draft = runtime.current
+        draft['providers']['openrouter']['credential_source'] = 'keyring'
+        runtime.apply(draft)
+        self.assertFalse(complete(result))
+        runtime.tick()
+        work, complete = pending.pop()
+        result = work()
+        runtime.save_key('synthetic')
+        runtime.apply(runtime.current)
+        self.assertFalse(complete(result))
+        self.assertEqual(runtime.views()['openrouter'].strip.text, '$--.--')
+
+    def test_native_icons(self) -> None:
+        with patch.object(sys, 'platform', 'win32'):
+            for path in (r'C:\icons\a.png', 'd:/My Icons/Logo.PNG'):
+                draft = config.default_config()
+                draft['appearance']['icon_paths']['codex'] = path
+                self.assertEqual(config.validate_config(draft), draft)
+            for path in (r'C:icon.png', r'\icon.png', r'\\host\share\a.png', r'\\?\C:\a.png',
+                         'C:/../a.png', r'C:\icons\..\a.png', 'C:/a:stream.png', 'C:/NUL.png',
+                         'C:/a.jpg', 'C:/a.png/', '/icons/a.png'):
+                self.assertFalse(config.valid_icon_path(path), path)
+        with patch.object(sys, 'platform', 'linux'):
+            self.assertTrue(config.valid_icon_path('/icons/a.png'))
+            for path in (r'C:\icons\a.png', 'C:/a.png', '//host/a.png', '/icons/../a.png'):
+                self.assertFalse(config.valid_icon_path(path), path)
+
     def test_directory_rejected(self) -> None:
         paths.config_path().mkdir(parents=True)
         with self.assertRaises(config.ConfigError):
