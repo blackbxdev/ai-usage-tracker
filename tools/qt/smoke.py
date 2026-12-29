@@ -67,6 +67,50 @@ class Widgets(unittest.TestCase):
         self.assertEqual(self.host.dialog.mode.currentData(), 'providers')
         self.assertEqual(config.load_config(), self.host.runtime.current)
 
+    def blocked_mode(self) -> Path:
+        blocker = Path(self.store.fileName()).with_suffix('.blocked')
+        blocker.touch()
+        self.host.store = QSettings(str(blocker / 'mode.ini'), QSettings.Format.IniFormat)
+        return blocker
+
+    def test_cancel_after_mode_failure(self) -> None:
+        blocker = self.blocked_mode()
+        dialog = self.settings()
+        dialog.fields['notifications.enabled'].click()
+        dialog.mode.setCurrentIndex(1)
+        dialog.save()
+        self.assertTrue(dialog.isVisible())
+        self.assertIn('Display mode not saved', dialog.error.text())
+        self.assertIn('Other settings saved', dialog.error.text())
+        dialog.buttons.button(QDialogButtonBox.StandardButton.Cancel).click()
+        blocker.unlink()
+        self.host.store.sync()
+        self.assertNotEqual(self.host.store.value('displayMode'), 'providers')
+        self.callbacks['settings']()
+        self.assertEqual(self.host.dialog.mode.currentData(), 'single')
+        self.assertFalse(self.host.dialog.fields['notifications.enabled'].isChecked())
+        self.assertFalse(config.load_config()['notifications']['enabled'])
+
+    def test_mode_retry_after_storage_recovers(self) -> None:
+        blocker = self.blocked_mode()
+        dialog = self.settings()
+        dialog.fields['general.launch_on_login'].click()
+        dialog.fields['providers.openrouter.credential_source'].setCurrentIndex(1)
+        dialog.key.setText('synthetic')
+        dialog.mode.setCurrentIndex(1)
+        save = dialog.buttons.button(QDialogButtonBox.StandardButton.Save)
+        with patch.object(self.host.runtime, 'apply', wraps=self.host.runtime.apply) as apply:
+            save.click()
+            self.assertEqual(self.shell.render.call_args.args[2], 'single')
+            blocker.unlink()
+            save.click()
+            apply.assert_called_once()
+        self.keys.assert_called_once()
+        self.login.assert_called_once_with(True)
+        self.assertIsNone(self.host.dialog)
+        self.assertEqual(self.shell.render.call_args.args[2], 'providers')
+        self.assertIn('displayMode=providers', (blocker / 'mode.ini').read_text())
+
     def test_key_and_startup_failures(self):
         dialog = self.settings()
         dialog.fields['providers.openrouter.credential_source'].setCurrentIndex(1)
@@ -117,6 +161,32 @@ class Widgets(unittest.TestCase):
         self.assertFalse(config_path().exists())
         dialog.reject()
         self.assertEqual(dialog.key.text(), '')
+
+    def test_connection_tracks_credentials(self) -> None:
+        dialog = self.welcome
+        dialog.fields['providers.openrouter.enabled'].click()
+        source = dialog.fields['providers.openrouter.credential_source']
+        source.setCurrentIndex(1)
+        dialog.key.setText('synthetic')
+        button = next(b for b in dialog.findChildren(QPushButton) if 'OpenRouter' in b.accessibleName())
+        with patch('ai_usage_tracker.qtapp.preferences.probe'):
+            self.wait_for_delivery(button.click)
+            status = next(item for item in dialog.findChildren(QLabel) if item.text() == 'Connected')
+            dialog.key.clear()
+            self.assertEqual(status.text(), 'Not tested')
+            self.wait_for_delivery(button.click)
+            self.assertEqual(status.text(), 'Connected')
+            source.setCurrentIndex(0)
+            self.assertEqual(status.text(), 'Not tested')
+
+            def change_before_delivery() -> None:
+                button.click()
+                source.setCurrentIndex(1)
+                source.setCurrentIndex(0)
+
+            self.wait_for_delivery(change_before_delivery)
+            self.assertEqual(status.text(), 'Not tested')
+            self.assertTrue(button.isEnabled())
 
     def test_refresh_and_shutdown(self):
         workers = []

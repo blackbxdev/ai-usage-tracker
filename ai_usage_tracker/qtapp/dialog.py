@@ -180,10 +180,22 @@ class Dialog(QDialog):
         button.setEnabled(enabled.isChecked())
         enabled.toggled.connect(button.setEnabled)
 
-        def done(job: Future[None]) -> None:
+        revision = 0
+
+        def invalidate() -> None:
+            nonlocal revision
+            revision += 1
+            status.setText('Not tested')
+
+        if name == 'openrouter':
+            self.key.textChanged.connect(invalidate)
+            self.fields[page.prefix + 'credential_source'].currentIndexChanged.connect(invalidate)
+
+        def done(tested: int, job: Future[None]) -> None:
             if self.host.dialog is self:
                 page.setEnabled(True)
-                status.setText('Check sign-in and retry' if job.exception() else 'Connected')
+                if tested == revision:
+                    status.setText('Check sign-in and retry' if job.exception() else 'Connected')
 
         def test() -> None:
             draft = self.validate()
@@ -192,7 +204,7 @@ class Dialog(QDialog):
                 work = partial(preferences.probe, self.host.runtime.services, draft, name, pending)
                 page.setEnabled(False)
                 status.setText('Testing…')
-                self.host.submit(work, done)
+                self.host.submit(work, partial(done, revision))
         button.clicked.connect(test)
 
     def draft(self) -> config.Config:
@@ -239,8 +251,12 @@ class Dialog(QDialog):
                 return
             self.key.clear()
         try:
-            self.host.apply(draft, self.mode.currentData())
+            saved = self.host.apply(draft, self.mode.currentData())
         except (OSError, RuntimeError, ValueError):
             self.error.setText(('Key saved. ' if pending else '') + 'Save incomplete. Check startup and storage access.')
             return
-        self.accept()
+        if saved:
+            self.accept()
+        else:
+            self.error.setText('Display mode not saved. Other settings saved. '
+                               'Choose Save to retry the mode or Cancel to keep the previous mode.')

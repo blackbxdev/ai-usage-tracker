@@ -105,15 +105,29 @@ class Host(QObject):
             self.dialog.deleteLater()
             self.dialog = None
 
-    def apply(self, draft: config.Config, mode: str) -> None:
-        self.runtime.apply(draft)
+    def apply(self, draft: config.Config, mode: str) -> bool:
+        """Commit shared settings and return whether the display mode also saved."""
+        if self.runtime.first_launch or draft != self.runtime.current:
+            self.runtime.apply(draft)
         if mode != self.mode:
+            # Reopen on retry: QSettings retains its first error even after recovery.
+            store = self.store
+            if store.status() != QSettings.Status.NoError:
+                if store.organizationName():
+                    self.store = QSettings(store.format(), store.scope(),
+                                           store.organizationName(), store.applicationName())
+                else:
+                    self.store = QSettings(store.fileName(), store.format())
             self.store.setValue('displayMode', mode)
             self.store.sync()
             if self.store.status() != QSettings.Status.NoError:
-                raise OSError('Display mode not saved')
-            self.mode = mode
+                # Don't let a deferred sync publish the failed choice after Cancel.
+                self.store.setValue('displayMode', self.mode)
+                self.store.sync()
+            else:
+                self.mode = mode
         self.tick()
+        return self.mode == mode
 
     def close(self) -> None:
         if self.closed:
