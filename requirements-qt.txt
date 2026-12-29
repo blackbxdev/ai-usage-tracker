@@ -1,0 +1,5 @@
+# Qt Widgets only. Distribute dynamically, with LGPLv3 notices, corresponding
+# source and replacement instructions; review bundled plugins before packaging.
+PySide6-Essentials==6.10.2
+shiboken6==6.10.2
+tzdata==2025.3
