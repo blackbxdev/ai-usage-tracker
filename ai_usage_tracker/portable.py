@@ -26,6 +26,23 @@ def _missing(*_: str | bool | Alert) -> Never:
     raise ServiceUnavailable('Desktop service unavailable')
 
 
+class LoginTransaction:
+    def __init__(self, undo: Callable[[], None], commit: Callable[[], None]) -> None:
+        self._undo = undo
+        self._commit = commit
+        self._pending = True
+
+    def __call__(self) -> None:
+        if self._pending:
+            self._pending = False
+            self._undo()
+
+    def commit(self) -> None:
+        if self._pending:
+            self._pending = False
+            self._commit()
+
+
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Services:
     load_key: Callable[[], str] = _missing
@@ -123,16 +140,20 @@ class Runtime:
         checked = config.validate_config(draft)
         old = bool(self._current['general']['launch_on_login'])
         new = bool(checked['general']['launch_on_login'])
+        undo = None
         with ExitStack() as rollback:
             if old != new:
                 if self.services.change_login is not None:
-                    rollback.callback(self.services.change_login(new))
+                    undo = self.services.change_login(new)
+                    rollback.callback(undo)
                 else:
                     # Legacy setters can fail after partially applying the change.
                     rollback.callback(self.services.set_login, old)
                     self.services.set_login(new)
             config.save_config(checked)
             rollback.pop_all()
+        if isinstance(undo, LoginTransaction):
+            undo.commit()
         for key in ('openrouter', 'codex'):
             before, after = self._current['providers'][key], checked['providers'][key]
             if (before['enabled'] and not after['enabled'] or any(

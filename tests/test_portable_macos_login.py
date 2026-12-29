@@ -1,3 +1,4 @@
+import errno
 import plistlib
 import sys
 import tempfile
@@ -6,6 +7,7 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 from ai_usage_tracker import config, portable
+from ai_usage_tracker.macos import login
 from ai_usage_tracker.macos.services import Login, desktop_services
 
 
@@ -39,6 +41,73 @@ class LoginChanges(unittest.TestCase):
     def test_missing_despite_enabled_config(self) -> None:
         self.failed_save(False)
         self.assertFalse(self.path.exists())
+
+    def test_disable_rollback_when_file_creation_stays_unavailable(self) -> None:
+        self.new(True)
+        original = self.path.stat()
+        data = self.path.read_bytes()
+        with patch.object(login, 'NamedTemporaryFile', side_effect=OSError(errno.ENOSPC, 'quota')) as create:
+            self.failed_save(False)
+        create.assert_not_called()
+        self.assertEqual(self.path.stat().st_ino, original.st_ino)
+        self.assertEqual(self.path.read_bytes(), data)
+        self.assertEqual(list(self.path.parent.iterdir()), [self.path])
+
+    def test_relocation_rollback_reuses_original_and_finishes_once(self) -> None:
+        self.old(True)
+        original = self.path.stat()
+        change = self.new.change(True)
+        with patch.object(login, 'NamedTemporaryFile', side_effect=OSError(errno.ENOSPC, 'quota')):
+            change()
+            change()
+            change.commit()
+        self.assertEqual(self.path.stat().st_ino, original.st_ino)
+        self.assertEqual(list(self.path.parent.iterdir()), [self.path])
+
+    def test_runtime_commit_discards_original_only_after_save(self) -> None:
+        self.new(True)
+        original = self.path.stat()
+        current = config.default_config()
+        current['general']['launch_on_login'] = True
+
+        def save(draft: config.Config) -> None:
+            self.assertFalse(draft['general']['launch_on_login'])
+            self.assertFalse(self.path.exists())
+            self.assertEqual([p.stat().st_ino for p in self.path.parent.iterdir()], [original.st_ino])
+
+        with patch.object(config, 'load_config', return_value=current), \
+                patch.object(portable, 'config_path', return_value=self.home / 'settings'), \
+                patch.object(portable, 'Analytics'), patch.object(portable, 'Readings'), \
+                patch.object(config, 'save_config', side_effect=save):
+            runtime = portable.Runtime(Mock(), self.services, adapters=[])
+            draft = runtime.current
+            draft['general']['launch_on_login'] = False
+            runtime.apply(draft)
+        self.assertEqual(list(self.path.parent.iterdir()), [])
+
+    def test_direct_setter_commits_and_cleans_up(self) -> None:
+        self.old(True)
+        self.services.set_login(True)
+        self.assertEqual(list(self.path.parent.iterdir()), [self.path])
+        self.services.set_login(False)
+        self.services.set_login(False)
+        self.assertEqual(list(self.path.parent.iterdir()), [])
+
+    def test_commit_cannot_be_undone(self) -> None:
+        self.new(True)
+        change = self.new.change(False)
+        change.commit()
+        change.commit()
+        change()
+        self.assertEqual(list(self.path.parent.iterdir()), [])
+
+    def test_plain_callable_undo_remains_supported(self) -> None:
+        undo = Mock(spec=lambda: None)
+        change = Mock(return_value=undo)
+        self.services = portable.Services(change_login=change)
+        self.failed_save(True)
+        change.assert_called_once_with(True)
+        undo.assert_called_once_with()
 
     def test_present_despite_disabled_config(self) -> None:
         self.new(True)
@@ -102,6 +171,7 @@ class LoginChanges(unittest.TestCase):
             self.path.write_bytes(b'new owner')
             undo()
             self.assertEqual(self.path.read_bytes(), b'new owner')
+            self.assertEqual(list(self.path.parent.iterdir()), [self.path])
             self.path.unlink()
             self.old(True)
 

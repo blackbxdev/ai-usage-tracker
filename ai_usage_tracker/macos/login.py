@@ -1,7 +1,6 @@
 import os
 import plistlib
 import stat
-from collections.abc import Callable
 from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
@@ -10,7 +9,7 @@ from typing import Final
 from uuid import uuid4
 from xml.parsers.expat import ExpatError
 
-from ..portable import ServiceUnavailable
+from ..portable import LoginTransaction, ServiceUnavailable
 
 LABEL: Final = 'com.blackbxdev.ai-usage-tracker'
 LIMIT: Final = 16384
@@ -39,11 +38,11 @@ class _Job:
         return cls(data, info.st_dev, info.st_ino, info.st_mtime_ns, info.st_mode)
 
 
-def _publish(path: Path, expected: _Job | None, staged: Path | None) -> None:
+def _publish(path: Path, expected: _Job | None, staged: Path | None) -> Path | None:
     if expected is None:
         if staged is not None:
             os.link(staged, path)
-        return
+        return None
 
     # Check the file actually claimed, not just what was at this path before rename.
     claimed = path.with_name(f'.{LABEL}-{uuid4()}')
@@ -65,14 +64,12 @@ def _publish(path: Path, expected: _Job | None, staged: Path | None) -> None:
                 stream.write(expected.data)
         claimed.unlink()
         raise
-    with suppress(OSError):
-        claimed.unlink()
+    return claimed
 
 
-def _install(path: Path, expected: _Job | None, data: bytes | None) -> _Job | None:
+def _install(path: Path, expected: _Job | None, data: bytes | None) -> tuple[_Job | None, Path | None]:
     if data is None:
-        _publish(path, expected, None)
-        return None
+        return None, _publish(path, expected, None)
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     with NamedTemporaryFile(dir=path.parent, delete=False) as stream:
         staged = Path(stream.name)
@@ -80,8 +77,7 @@ def _install(path: Path, expected: _Job | None, data: bytes | None) -> _Job | No
             stream.write(data)
             stream.close()
             result = _Job.read(staged)
-            _publish(path, expected, staged)
-            return result
+            return result, _publish(path, expected, staged)
         finally:
             with suppress(OSError):
                 staged.unlink()
@@ -129,9 +125,9 @@ class Login:
         return previous._data() == data
 
     def __call__(self, enabled: bool) -> None:
-        self.change(enabled)
+        self.change(enabled).commit()
 
-    def change(self, enabled: bool) -> Callable[[], None]:
+    def change(self, enabled: bool) -> LoginTransaction:
         path = self.path
         before = _Job.read(path)
         current = self._data()
@@ -140,20 +136,28 @@ class Login:
         original = before.data if before else None
         desired = current if enabled else None
         if desired == original:
-            return lambda: None
-        after = _install(path, before, desired)
+            return LoginTransaction(lambda: None, lambda: None)
+        after, backup = _install(path, before, desired)
 
-        pending = True
+        def discard() -> None:
+            if backup is not None:
+                with suppress(OSError):
+                    if _Job.read(backup) == before:
+                        backup.unlink()
 
         def undo() -> None:
-            nonlocal pending
-            if not pending:
-                return
-            pending = False
             try:
-                if _Job.read(path) == after:
-                    _install(path, after, original)
+                if _Job.read(path) != after:
+                    discard()
+                    return
+                if backup is not None and _Job.read(backup) != before:
+                    raise ServiceUnavailable('Saved login item changed')
+                removed = _publish(path, after, backup)
             except (FileExistsError, ServiceUnavailable):
+                discard()
                 return
+            for item in (removed, backup):
+                if item is not None:
+                    item.unlink()
 
-        return undo
+        return LoginTransaction(undo, discard)
