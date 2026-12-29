@@ -1,10 +1,12 @@
 """Local Claude Code status line bridge. Never retain the input envelope."""
 
-import fcntl
+from collections.abc import Iterator
+from contextlib import contextmanager
+from pathlib import Path
 import json
 import os
 from dataclasses import dataclass
-from time import time
+from time import monotonic, sleep, time
 from typing import BinaryIO, Final
 
 from ..config import ConfigError, Document, Json, _unique, load_config, read_document, write_document
@@ -65,12 +67,40 @@ def parse(data: Json, now: float) -> Observation | None:
     return Observation(float(at), tuple(windows)) if any(windows) else None
 
 
-def _publish(sample: Observation) -> None:
-    path = state_dir() / 'claude.json'
-    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    directory = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+@contextmanager
+def _locked(folder: Path) -> Iterator[None]:
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if os.name == 'nt':
+        if folder.is_symlink() or folder.is_junction():
+            raise ConfigError('Expected a real app directory')
+        lock = folder / 'claude.lock'
+        deadline = monotonic() + 2
+        while True:
+            try:
+                fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_TEMPORARY, 0o600)
+                break
+            except (FileExistsError, PermissionError):
+                remaining = deadline - monotonic()
+                if remaining <= 0:
+                    raise TimeoutError('Claude capture busy') from None
+                sleep(min(0.01, remaining))
+        try:
+            yield
+        finally:
+            os.close(fd)
+        return
+    import fcntl
+    directory = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     try:
         fcntl.flock(directory, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(directory)
+
+
+def _publish(sample: Observation) -> None:
+    path = state_dir() / 'claude.json'
+    with _locked(path.parent):
         now = time()
         try:
             previous = parse(read_document(path), now)
@@ -81,8 +111,6 @@ def _publish(sample: Observation) -> None:
             if previous.at >= sample.at or active == sample.windows:
                 return
         write_document(path, sample.document(), replace=True)
-    finally:
-        os.close(directory)
 
 
 def capture(stream: BinaryIO) -> int:

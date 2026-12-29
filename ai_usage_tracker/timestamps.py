@@ -6,7 +6,7 @@ from datetime import datetime
 def format_timestamp(local: datetime, clock: str = 'system') -> str:
     """Format an already-localized instant, using only the locale's hour cycle in system mode."""
     if clock == 'system':
-        pattern = locale.nl_langinfo(locale.T_FMT)
+        pattern = locale.nl_langinfo(locale.T_FMT) if hasattr(locale, 'nl_langinfo') else '%H:%M'
         clock = '12h' if re.search(r'%[-_0^#]*[EO]?[Ilr]', pattern) else '24h'
     date = f'{local:%b} {local.day} {local:%a}'
     if clock == '12h':

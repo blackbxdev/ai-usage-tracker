@@ -6,7 +6,8 @@ from collections.abc import Generator, Iterator, Mapping
 from contextlib import closing, suppress
 from selectors import DefaultSelector, EVENT_READ
 from subprocess import DEVNULL, PIPE, Popen, TimeoutExpired
-from time import monotonic
+from errno import EAGAIN, EINVAL
+from time import monotonic, sleep
 
 type Message = Mapping[str, object]
 _ENV_KEYS = ('PATH', 'HOME', 'CODEX_HOME', 'LANG', 'TMPDIR', 'XDG_CONFIG_HOME',
@@ -19,9 +20,26 @@ class CodexError(RuntimeError):
         super().__init__('Codex usage unavailable')
 
 
-def _frames(fd: int, deadline: float) -> Generator[Message, None, None]:
+def _pipe_chunks(fd: int, deadline: float) -> Iterator[bytes]:
+    os.set_blocking(fd, False)
     budget = 256 * 1024
-    pending = bytearray()
+    while budget and monotonic() < deadline:
+        try:
+            chunk = os.read(fd, min(8192, budget))
+        except OSError as error:
+            if error.errno != EAGAIN and not (os.name == 'nt' and error.errno == EINVAL):
+                raise CodexError from None
+            sleep(min(0.01, max(0, deadline - monotonic())))
+            continue
+        if not chunk:
+            break
+        budget -= len(chunk)
+        yield chunk
+    raise CodexError
+
+
+def _selected_chunks(fd: int, deadline: float) -> Generator[bytes, None, None]:
+    budget = 256 * 1024
     with DefaultSelector() as selector:
         selector.register(fd, EVENT_READ)
         while budget > 0:
@@ -32,13 +50,20 @@ def _frames(fd: int, deadline: float) -> Generator[Message, None, None]:
             if not chunk:
                 raise CodexError
             budget -= len(chunk)
-            pending.extend(chunk)
-            while (end := pending.find(b'\n')) >= 0:
-                frame = json.loads(pending[:end].decode('utf-8'))
-                del pending[:end + 1]
-                if not isinstance(frame, dict) or monotonic() >= deadline:
-                    raise CodexError
-                yield frame
+            yield chunk
+    raise CodexError
+
+
+def _decode(chunks: Iterator[bytes], deadline: float) -> Generator[Message, None, None]:
+    pending = bytearray()
+    for chunk in chunks:
+        pending.extend(chunk)
+        while (end := pending.find(b'\n')) >= 0:
+            frame = json.loads(pending[:end].decode('utf-8'))
+            del pending[:end + 1]
+            if not isinstance(frame, dict) or monotonic() >= deadline:
+                raise CodexError
+            yield frame
     raise CodexError
 
 
@@ -56,14 +81,19 @@ def _result(frames: Iterator[Message], request_id: int) -> Message:
 def read_limits(executable: str, timeout: float, search_path: str = '') -> Message:
     deadline = monotonic() + timeout
     env = {key: os.environ[key] for key in _ENV_KEYS if key in os.environ}
+    windows = os.name == 'nt'
+    if windows:
+        env.update({k: os.environ[k] for k in ('SYSTEMROOT', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA',
+                                               'TEMP', 'TMP', 'PATHEXT') if k in os.environ})
     if search_path:
         env['PATH'] = search_path
     try:
         with Popen([executable, 'app-server', '--listen', 'stdio://'], stdin=PIPE,
-                   stdout=PIPE, stderr=DEVNULL, process_group=0, bufsize=0, env=env) as child:
+                   stdout=PIPE, stderr=DEVNULL, process_group=None if windows else 0, bufsize=0, env=env) as child:
             try:
                 assert child.stdin is not None and child.stdout is not None
-                with closing(_frames(child.stdout.fileno(), deadline)) as frames:
+                chunks = _pipe_chunks if windows else _selected_chunks
+                with closing(_decode(chunks(child.stdout.fileno(), deadline), deadline)) as frames:
                     client = {'name': 'ai-usage-tracker', 'title': 'AI Usage Tracker', 'version': VERSION}
                     request = {'id': 1, 'method': 'initialize', 'params': {'clientInfo': client}}
                     child.stdin.write((json.dumps(request) + '\n').encode())
@@ -79,6 +109,9 @@ def read_limits(executable: str, timeout: float, search_path: str = '') -> Messa
             finally:
                 if child.returncode is None:
                     with suppress(ProcessLookupError):
-                        os.killpg(child.pid, signal.SIGKILL)
+                        if windows:
+                            child.kill()
+                        else:
+                            os.killpg(child.pid, signal.SIGKILL)
     except (OSError, ValueError, RecursionError):
         raise CodexError from None

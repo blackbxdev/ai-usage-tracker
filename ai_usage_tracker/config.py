@@ -4,8 +4,9 @@ import json
 import os
 import re
 import stat
+import sys
 from decimal import Decimal
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 from tempfile import NamedTemporaryFile
 from typing import Final, TypeGuard, TypedDict
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -132,9 +133,20 @@ _BOUNDS: Final = {'font_size': (1, 128), 'icon_size': (1, 256), 'icon_gap': (0, 
 
 
 def valid_icon_path(value: str) -> bool:
-    return (0 < len(value) <= 4096 and value.isprintable() and value.startswith('/')
-            and not value.startswith('//') and '..' not in Path(value).parts
-            and Path(value).suffix.lower() == '.png')
+    if not 0 < len(value) <= 4096 or not value.isprintable():
+        return False
+    if sys.platform == 'win32':
+        path = PureWindowsPath(value)
+        if not re.fullmatch(r'[A-Za-z]:', path.drive) or not path.is_absolute():
+            return False
+        if not value.lower().endswith('.png') or path.suffix.lower() != '.png':
+            return False
+        return all(not part.endswith((' ', '.')) and not re.search(r'[<>:"|?*]', part)
+                   and not re.fullmatch(r'CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|(?:COM|LPT)[1-9¹²³]',
+                                        part.partition('.')[0].rstrip().upper()) for part in path.parts[1:])
+    posix = PurePosixPath(value)
+    return (value.startswith('/') and not value.startswith('//') and '..' not in posix.parts
+            and posix.suffix.lower() == '.png')
 
 
 def _check(path: str, value: Json, default: Json) -> None:
@@ -220,9 +232,15 @@ def _unique(pairs: list[tuple[str, Json]]) -> Document:
 
 def read_document(path: Path) -> Document:
     """Only read small regular files, never a linked app directory or file."""
-    if path.parent.is_symlink() or not stat.S_ISREG(path.lstat().st_mode):
+    if path.parent.is_symlink() or path.parent.is_junction():
+        raise ConfigError('Expected a real app directory')
+    info = path.lstat()
+    if not stat.S_ISREG(info.st_mode) or path.is_junction():
         raise ConfigError('Expected a regular file')
-    with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), 'rb') as stream:
+    flags = os.O_BINARY if os.name == 'nt' else os.O_NOFOLLOW | os.O_NONBLOCK
+    with os.fdopen(os.open(path, os.O_RDONLY | flags), 'rb') as stream:
+        if not os.path.samestat(info, os.fstat(stream.fileno())):
+            raise ConfigError('File changed while opening')
         raw = stream.read(1_048_577)
     if len(raw) > 1_048_576:
         raise ConfigError('JSON file too large')
@@ -238,7 +256,7 @@ def read_document(path: Path) -> Document:
 def write_document(path: Path, data: Config | Document, *, replace: bool) -> None:
     """Publish a complete private file; hard-link creation cannot clobber a concurrent writer."""
     path.parent.mkdir(mode=0o700, exist_ok=True, parents=True)
-    if path.parent.is_symlink():
+    if path.parent.is_symlink() or path.parent.is_junction():
         raise ConfigError('Expected a real app directory')
     stream = NamedTemporaryFile('w', encoding='utf-8', dir=path.parent, delete=False)
     try:
