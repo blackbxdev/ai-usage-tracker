@@ -1,5 +1,5 @@
 from collections.abc import Callable, Iterable
-from contextlib import suppress
+from contextlib import ExitStack, suppress
 from copy import deepcopy
 from dataclasses import dataclass
 from typing import Never
@@ -31,6 +31,8 @@ class Services:
     load_key: Callable[[], str] = _missing
     save_key: Callable[[str], None] = _missing
     set_login: Callable[[bool], None] = _missing
+    # Return an undo for this change only; a failed change must leave login intact.
+    change_login: Callable[[bool], Callable[[], None]] | None = None
     notify: Callable[[Alert], None] = _missing
     open_url: Callable[[str], None] = _missing
 
@@ -121,14 +123,16 @@ class Runtime:
         checked = config.validate_config(draft)
         old = bool(self._current['general']['launch_on_login'])
         new = bool(checked['general']['launch_on_login'])
-        try:
+        with ExitStack() as rollback:
             if old != new:
-                self.services.set_login(new)
+                if self.services.change_login is not None:
+                    rollback.callback(self.services.change_login(new))
+                else:
+                    # Legacy setters can fail after partially applying the change.
+                    rollback.callback(self.services.set_login, old)
+                    self.services.set_login(new)
             config.save_config(checked)
-        except (OSError, RuntimeError, config.ConfigError):
-            if old != new:
-                self.services.set_login(old)
-            raise
+            rollback.pop_all()
         for key in ('openrouter', 'codex'):
             before, after = self._current['providers'][key], checked['providers'][key]
             if (before['enabled'] and not after['enabled'] or any(

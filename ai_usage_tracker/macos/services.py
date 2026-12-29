@@ -1,18 +1,12 @@
 """Per-user desktop services. Import the native bridges only on use."""
 
-import os
-import plistlib
 import sys
-from dataclasses import dataclass
 from pathlib import Path
-from tempfile import NamedTemporaryFile
-from typing import Final
 from uuid import uuid4
 
 from ..notifications import Alert
 from ..portable import Services, ServiceUnavailable
-
-LABEL: Final = 'com.blackbxdev.ai-usage-tracker'
+from .login import LABEL, Login
 
 
 def _query():
@@ -44,41 +38,6 @@ def save_key(value: str) -> None:
         status, _ = sec.SecItemAdd({**query, **update}, None)
     if status:
         raise ServiceUnavailable('Cannot save OpenRouter key in Keychain')
-
-
-@dataclass(frozen=True, slots=True)
-class Login:
-    """Change the next Aqua login only. Never bootstrap a second running copy."""
-
-    home: Path
-    command: tuple[str, ...]
-    working_directory: Path | None = None
-
-    @property
-    def path(self) -> Path:
-        return self.home / 'Library' / 'LaunchAgents' / f'{LABEL}.plist'
-
-    def __call__(self, enabled: bool) -> None:
-        job = {'Label': LABEL, 'ProgramArguments': list(self.command),
-               'LimitLoadToSessionType': 'Aqua', 'RunAtLoad': True}
-        if self.working_directory:
-            job['WorkingDirectory'] = str(self.working_directory)
-        data = plistlib.dumps(job)
-        path = self.path
-        if path.parent.is_symlink() or path.is_symlink():
-            raise ServiceUnavailable('Unexpected login item link')
-        if path.exists():
-            if not path.is_file() or path.stat().st_size != len(data) or path.read_bytes() != data:
-                raise ServiceUnavailable('Different login item already exists')
-            if not enabled:
-                path.unlink()
-        elif enabled:
-            path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-            # Link only after flushing; never overwrite a concurrent installation.
-            with NamedTemporaryFile(dir=path.parent, delete_on_close=False) as stream:
-                stream.write(data)
-                stream.close()
-                os.link(stream.name, path)
 
 
 def open_url(url: str) -> None:
@@ -118,5 +77,5 @@ def desktop_services() -> Services:
     frozen = getattr(sys, 'frozen', False)
     command = (sys.executable,) if frozen else (sys.executable, '-m', 'ai_usage_tracker.qtapp')
     login = Login(Path.home(), command, None if frozen else Path(__file__).resolve().parents[2])
-    return Services(load_key=load_key, save_key=save_key, set_login=login,
+    return Services(load_key=load_key, save_key=save_key, set_login=login, change_login=login.change,
                     notify=notify, open_url=open_url)
