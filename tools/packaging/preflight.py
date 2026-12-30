@@ -12,6 +12,7 @@ if __name__ == '__main__':
     sys.path.insert(0, str(ROOT))
 
 from ai_usage_tracker.updates.versions import order
+from tools.packaging import notices
 
 TARGETS: Final = {'windows-x64': 'exe', 'macos-arm64': 'dmg', 'macos-x64': 'dmg'}
 DEPENDENCIES: Final = {'windows': 'pywin32', 'macos': 'pyobjc-framework-Cocoa'}
@@ -91,6 +92,8 @@ def preflight(root: Path, target: str, tag: str) -> str:
             problem = _manifest_error(text, requirements[name], PLATFORMS[shell])
             if problem:
                 errors.append(f'{name}: {problem}')
+    if issue := notices.problem(root, shell == 'macos'):
+        errors.append(issue)
     if errors:
         raise PreflightError('\n'.join(errors))
     return artifact

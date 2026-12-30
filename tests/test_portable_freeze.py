@@ -8,7 +8,7 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 from ai_usage_tracker.version import VERSION
-from tools.packaging import freeze
+from tools.packaging import freeze, notices
 
 TAG = 'v' + VERSION
 NAME = 'AI Usage Tracker'
@@ -63,6 +63,11 @@ class InputTests(unittest.TestCase):
                 self.assertTrue(api.EXE.call_args.kwargs['exclude_binaries'])
                 api.COLLECT.assert_called_once()
                 analysis = api.Analysis.call_args.kwargs
+                expected = {(str(freeze.ROOT / name), str(name.parent)) for name in notices.files(bool(arch))}
+                self.assertEqual({row for row in analysis['datas'] if Path(row[1]) == notices.DIRECTORY}, expected)
+                with patch.object(sys, 'argv', ['desktop.spec', target, TAG, '--smoke']):
+                    runpy.run_path(spec, init_globals=scope)
+                    self.assertEqual(api.Analysis.call_args.kwargs['datas'], analysis['datas'])
                 self.assertIn('ai_usage_tracker.' + target.partition('-')[0], analysis['hiddenimports'])
                 self.assertIn('gi', analysis['excludes'])
                 self.assertIn('ai_usage_tracker.windows' if arch else 'ai_usage_tracker.macos', analysis['excludes'])
@@ -165,7 +170,7 @@ class FreezeTests(unittest.TestCase):
                     for path in files:
                         path.parent.mkdir(parents=True, exist_ok=True)
                         path.write_bytes(b'fixture')
-                    for name in freeze.DATA:
+                    for name in (*freeze.DATA, *notices.files(mac)):
                         (data / name).parent.mkdir(parents=True, exist_ok=True)
                         (data / name).write_bytes((freeze.ROOT / name).read_bytes())
                     if mac:
@@ -177,6 +182,26 @@ class FreezeTests(unittest.TestCase):
                 cmd = self.run_freezer.call_args.args[0]
                 self.assertIn('PyInstaller', cmd)
                 self.assertIn(target, cmd)
+                folder = data / notices.DIRECTORY
+                extra = folder / ('pywin32.txt' if mac else 'pyobjc-core.txt')
+                extra.write_bytes((freeze.ROOT / notices.DIRECTORY / extra.name).read_bytes())
+                with self.assertRaisesRegex(ValueError, 'Unexpected notices'):
+                    freeze.verify(product, mac)
+                extra.unlink()
+                notice = folder / ('pyobjc-core.txt' if mac else 'pywin32.txt')
+                content = notice.read_bytes()
+                notice.write_bytes(b'changed')
+                with self.assertRaisesRegex(ValueError, notice.name):
+                    freeze.verify(product, mac)
+                notice.unlink()
+                with self.assertRaisesRegex(ValueError, notice.name):
+                    freeze.verify(product, mac)
+                if sys.platform != 'win32':
+                    notice.symlink_to(freeze.ROOT / notices.DIRECTORY / notice.name)
+                    with self.assertRaisesRegex(ValueError, notice.name):
+                        freeze.verify(product, mac)
+                    notice.unlink()
+                notice.write_bytes(content)
                 wrong = libs / ('PySide6/plugins/platforms' if mac else 'other/platforms') / plugin
                 wrong.parent.mkdir(parents=True)
                 location.rename(wrong)

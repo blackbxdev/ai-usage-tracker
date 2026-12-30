@@ -5,6 +5,7 @@ from pathlib import Path, PureWindowsPath
 from PyInstaller.utils.hooks import collect_data_files, collect_submodules
 
 sys.path.insert(0, str(Path(SPECPATH).parents[1]))
+from tools.packaging import notices
 from tools.packaging.freeze import DATA, IDENTIFIER, NAME, ROOT, checked_target, PreflightError
 
 target, tag, *options = sys.argv[1:]
@@ -16,7 +17,7 @@ arch = {'macos-arm64': 'arm64', 'macos-x64': 'x86_64', 'windows-x64': None}[targ
 native = ['objc', 'Foundation', 'AppKit', 'Security', 'UserNotifications'] if mac else ['win32cred']
 excluded = ['win32cred', 'ai_usage_tracker.windows'] if mac else [
     'ai_usage_tracker.macos', 'objc', 'Foundation', 'AppKit', 'Security', 'UserNotifications']
-data = [(str(ROOT / name), str(Path(name).parent)) for name in DATA]
+data = [(str(ROOT / name), str(Path(name).parent)) for name in (*DATA, *notices.files(mac))]
 # PyInstaller's PySide6 hooks select plugins for the imported Qt modules.
 scripts = [str(ROOT / 'tools/packaging/launcher.py')]
 if options:

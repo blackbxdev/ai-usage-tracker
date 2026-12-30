@@ -14,6 +14,7 @@ ROOT: Final = Path(__file__).resolve().parents[2]
 if __name__ == '__main__':
     sys.path.insert(0, str(ROOT))
 
+from tools.packaging import notices
 from tools.packaging.preflight import PIN, TARGETS, PreflightError, preflight
 
 NAME: Final = 'AI Usage Tracker'
@@ -80,6 +81,8 @@ def verify(product: Path, mac: bool) -> None:
     for path in (executable, data / 'tzdata/zoneinfo/UTC', *(data / name for name in DATA)):
         if not present(path):
             raise PreflightError(f'Missing output: {path}')
+    if issue := notices.problem(product, mac, frozen=True):
+        raise PreflightError(issue)
     plugin = libs / ('PySide6/Qt/plugins/platforms/libqcocoa.dylib' if mac else
                      'PySide6/plugins/platforms/qwindows.dll')
     if not present(plugin):

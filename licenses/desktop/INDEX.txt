@@ -1,0 +1,58 @@
+AI Usage Tracker | Offline third-party notices
+
+Open the files below next to this index. All builds include the shared
+texts and only the section for your operating system. URLs identify the
+upstream originals. These are selected notices, not a complete inventory,
+a license choice, or an offer of corresponding source. See ../../NOTICE
+and ../../LICENSE for project credits and terms.
+
+Shared: Windows x64, macOS arm64 and macOS x64
+
+This application uses Qt, PySide6-Essentials and shiboken6 6.10.2.
+The following source headers list the GNU Lesser General Public License
+version 3 as one option. Read both texts for that option:
+LGPL-3.0-only.txt
+https://raw.githubusercontent.com/qt/qtbase/v6.10.2/LICENSES/LGPL-3.0-only.txt
+GPL-3.0-only.txt
+https://raw.githubusercontent.com/qt/qtbase/v6.10.2/LICENSES/GPL-3.0-only.txt
+
+Selected header notices (not coverage of all modules or plugins):
+https://raw.githubusercontent.com/qt/qtbase/v6.10.2/src/corelib/kernel/qobject.cpp
+// Copyright (C) 2021 The Qt Company Ltd.
+// Copyright (C) 2016 Intel Corporation.
+// Copyright (C) 2013 Olivier Goffart <ogoffart@woboq.com>
+// SPDX-License-Identifier: LicenseRef-Qt-Commercial OR LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only
+https://raw.githubusercontent.com/pyside/pyside-setup/v6.10.2/sources/pyside6/libpyside/pyside.cpp
+// Copyright (C) 2016 The Qt Company Ltd.
+// SPDX-License-Identifier: LicenseRef-Qt-Commercial OR LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only
+https://raw.githubusercontent.com/pyside/pyside-setup/v6.10.2/sources/shiboken6/libshiboken/basewrapper.cpp
+// Copyright (C) 2019 The Qt Company Ltd.
+// SPDX-License-Identifier: LicenseRef-Qt-Commercial OR LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only
+
+CPython 3.12.10 reference runtime, including historical terms
+Python.txt
+https://raw.githubusercontent.com/python/cpython/v3.12.10/LICENSE
+
+PyInstaller 6.19.0 freezer, including the bootloader exception
+PyInstaller.txt
+https://raw.githubusercontent.com/pyinstaller/pyinstaller/v6.19.0/COPYING.txt
+
+tzdata 2025.3 Python package and Apache License 2.0
+tzdata.txt
+https://raw.githubusercontent.com/python/tzdata/2025.3/LICENSE
+Apache-2.0.txt
+https://raw.githubusercontent.com/python/tzdata/2025.3/licenses/LICENSE_APACHE
+
+Windows x64 only: pywin32 build 311, default terms and exceptions
+pywin32.txt
+https://raw.githubusercontent.com/mhammond/pywin32/b311/Pythonwin/License.txt
+
+macOS arm64 and x64 only: PyObjC 11.1 core and framework bindings
+pyobjc-core.txt
+https://raw.githubusercontent.com/ronaldoussoren/pyobjc/v11.1/pyobjc-core/License.txt
+pyobjc-framework-Cocoa.txt
+https://raw.githubusercontent.com/ronaldoussoren/pyobjc/v11.1/pyobjc-framework-Cocoa/LICENSE.txt
+pyobjc-framework-Security.txt
+https://raw.githubusercontent.com/ronaldoussoren/pyobjc/v11.1/pyobjc-framework-Security/License.txt
+pyobjc-framework-UserNotifications.txt
+https://raw.githubusercontent.com/ronaldoussoren/pyobjc/v11.1/pyobjc-framework-UserNotifications/License.txt
