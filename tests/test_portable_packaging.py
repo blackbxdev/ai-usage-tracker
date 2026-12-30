@@ -1,4 +1,5 @@
 import base64
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -11,6 +12,8 @@ from tools.packaging.preflight import PreflightError, artifact_name, preflight
 class PackagingTests(unittest.TestCase):
     def setUp(self) -> None:
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.notices = self.root / 'licenses/desktop'
+        shutil.copytree(Path(__file__).resolve().parents[1] / 'licenses/desktop', self.notices)
         self.files = {
             'ai_usage_tracker/version.py': b"VERSION = '3.0.0'\n",
             'ai_usage_tracker/qtapp/__main__.py': b'raise AssertionError',
@@ -32,6 +35,30 @@ class PackagingTests(unittest.TestCase):
         script = Path(__file__).resolve().parents[1] / 'tools/packaging/preflight.py'
         return subprocess.run([sys.executable, '-IBS', str(script), target, tag, '--root', str(self.root)],
                               cwd=self.root, capture_output=True, text=True, timeout=10)
+
+    def test_notice_integrity(self) -> None:
+        for name in ('INDEX.txt', 'LGPL-3.0-only.txt', 'GPL-3.0-only.txt', 'Python.txt',
+                     'PyInstaller.txt', 'tzdata.txt', 'Apache-2.0.txt', 'pywin32.txt'):
+            with self.subTest(name=name):
+                path = self.notices / name
+                original = path.read_bytes().replace(b'\r\n', b'\n')
+                path.unlink()
+                with self.assertRaisesRegex(PreflightError, name):
+                    preflight(self.root, 'windows-x64', 'v3.0.0')
+                path.write_bytes((self.notices / 'pyobjc-core.txt').read_bytes())
+                with self.assertRaisesRegex(PreflightError, name):
+                    preflight(self.root, 'windows-x64', 'v3.0.0')
+                path.write_bytes(original.replace(b'\n', b'\r\n'))
+                preflight(self.root, 'windows-x64', 'v3.0.0')
+
+    def test_redirected_notices(self) -> None:
+        if sys.platform == 'win32':
+            self.notices.rename(self.root / 'other')
+            subprocess.run(['cmd', '/c', 'mklink', '/J', self.notices, self.root / 'other'], check=True)
+        else:
+            self.notices.symlink_to(self.notices.rename(self.root / 'other'), target_is_directory=True)
+        with self.assertRaisesRegex(PreflightError, 'desktop'):
+            preflight(self.root, 'windows-x64', 'v3.0.0')
 
     def test_stable_and_beta_names(self) -> None:
         for tag in ('v3.0.0', 'v3.0.0-beta.12'):
@@ -73,6 +100,14 @@ class PackagingTests(unittest.TestCase):
         for target in ('macos-arm64', 'macos-x64'):
             self.assertEqual(preflight(self.root, target, 'v3.0.0-beta.1'),
                              f'ai-usage-tracker-v3.0.0-beta.1-{target}.dmg')
+            for name in ('pyobjc-core', 'pyobjc-framework-Cocoa', 'pyobjc-framework-Security',
+                         'pyobjc-framework-UserNotifications'):
+                path = self.notices / (name + '.txt')
+                original = path.read_bytes()
+                path.write_bytes((self.notices / 'pywin32.txt').read_bytes())
+                with self.assertRaisesRegex(PreflightError, name):
+                    preflight(self.root, target, 'v3.0.0-beta.1')
+                path.write_bytes(original)
 
     def test_invalid_manifests_fail_api_and_cli(self) -> None:
         shell = self.root / 'ai_usage_tracker/macos'
