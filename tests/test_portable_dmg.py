@@ -1,3 +1,4 @@
+import os
 import subprocess
 import tempfile
 import unittest
@@ -66,17 +67,27 @@ class DmgTests(unittest.TestCase):
             result = dmg.build(self.target, self.tag, self.output)
         self.assertEqual(result.read_bytes(), b'verified')
 
-    def test_final_rename_failure_leaves_no_output(self) -> None:
-        rename = Path.rename
+    def test_empty_directory_wins_at_publication_boundary(self) -> None:
+        publish = dmg._publish
+        identities: list[os.stat_result] = []
 
-        def fail_publication(source: Path, destination: Path) -> Path:
-            if destination == self.output or destination.parent == self.output:
-                raise PermissionError('rename failed')
-            return rename(source, destination)
+        def race(source: Path, destination: Path) -> None:
+            destination.mkdir()
+            identities.append(destination.lstat())
+            publish(source, destination)
 
-        with patch.object(dmg, '_package', side_effect=self._verified), patch.object(Path, 'rename', fail_publication):
-            with self.assertRaisesRegex(PermissionError, 'rename failed'):
+        with patch.object(dmg, '_package', side_effect=self._verified), patch.object(dmg, '_publish', race):
+            with self.assertRaises(FileExistsError):
                 dmg.build(self.target, self.tag, self.output)
+        self.assertTrue(os.path.samestat(identities[0], self.output.lstat()))
+        self.assertEqual(list(self.output.iterdir()), [])
+        self.assertEqual(list(self.root.iterdir()), [self.output])
+
+    def test_final_rename_failure_leaves_no_output(self) -> None:
+        with patch.object(dmg, '_package', side_effect=self._verified):
+            with patch.object(dmg, '_publish', side_effect=PermissionError('rename failed')):
+                with self.assertRaisesRegex(PermissionError, 'rename failed'):
+                    dmg.build(self.target, self.tag, self.output)
         self.assertEqual(list(self.root.iterdir()), [])
 
     def test_destination_created_during_cleanup_is_preserved(self) -> None:

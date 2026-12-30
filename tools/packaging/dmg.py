@@ -1,6 +1,7 @@
 """Build and verify a native read-only macOS disk image."""
 
 import argparse
+import ctypes
 import hashlib
 import os
 import stat
@@ -115,6 +116,33 @@ def _package(image: Path, app: Path, arch: str) -> None:
     _architecture(copied, arch)
 
 
+def _publish(pending: Path, output: Path) -> None:
+    if sys.platform == 'win32':
+        pending.rename(output)
+        return
+    source, destination = os.fsencode(pending), os.fsencode(output)
+    if b'\0' in source or b'\0' in destination:
+        raise PreflightError('Invalid publication path')
+    libc = ctypes.CDLL(None, use_errno=True)
+    if sys.platform == 'darwin':
+        rename_excl = 0x00000004
+        rename = libc.renamex_np
+        rename.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_uint]
+        rename.restype = ctypes.c_int
+        result = rename(source, destination, rename_excl)
+    elif sys.platform == 'linux':
+        at_fdcwd, rename_noreplace = -100, 1
+        rename = libc.renameat2
+        rename.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint]
+        rename.restype = ctypes.c_int
+        result = rename(at_fdcwd, source, at_fdcwd, destination, rename_noreplace)
+    else:
+        raise PreflightError('Exclusive directory rename unavailable')
+    if result != 0:
+        error = ctypes.get_errno()
+        raise OSError(error, os.strerror(error), output)
+
+
 def build(target: str, tag: str, output: Path) -> Path:
     if target not in ARCH:
         raise PreflightError('Expected a macOS target')
@@ -139,11 +167,9 @@ def build(target: str, tag: str, output: Path) -> Path:
             _package(image, app, ARCH[target])
             verified = image.lstat()
             image.rename(staged)
-        if os.path.lexists(output):
-            raise FileExistsError(output)
         if not os.path.samestat(directory, pending.lstat()) or not os.path.samestat(verified, staged.lstat()):
             raise PreflightError('Staged disk image replaced during cleanup')
-        pending.rename(output)
+        _publish(pending, output)
         published = True
     finally:
         if not published:
