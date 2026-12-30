@@ -40,13 +40,16 @@ class InputTests(unittest.TestCase):
                 'windows.tray', 'macos', 'macos.services', 'macos.appkit', 'macos.login', 'macos.icons')]
             modules.extend(['objc', 'Foundation', 'AppKit', 'Security', 'UserNotifications', 'tzdata'])
             graph.pure = [(name, 'fixture.py', 'PYMODULE') for name in modules]
-            graph.binaries = [(f'PySide6/{name}.abi3.so', 'fixture', 'EXTENSION')
-                              for name in ('QtCore', 'QtGui', 'QtWidgets')]
+            suffixes = (['.cpython-312-darwin.so', '.abi3.so', '.so'] if arch else
+                        ['.cp312-win_amd64.pyd', '.pyd'])
+            graph.binaries = [(f'PySide6/{name}{suffixes[index]}', 'fixture', 'EXTENSION')
+                              for index, name in zip((0, 1, -1), ('QtCore', 'QtGui', 'QtWidgets'))]
             graph.binaries.append(('win32cred.pyd', 'fixture', 'EXTENSION'))
             hooks = Mock()
             hooks.collect_data_files.return_value = []
             hooks.collect_submodules.return_value = ['tzdata']
             with (self.subTest(target=target), patch.object(sys, 'path', sys.path.copy()),
+                  patch('importlib.machinery.EXTENSION_SUFFIXES', suffixes),
                   patch.object(sys, 'argv', ['desktop.spec', target, TAG]),
                   patch.dict(sys.modules, {'PyInstaller.utils.hooks': hooks}),
                   patch.object(freeze, 'native_target', return_value=target)):
@@ -66,6 +69,12 @@ class InputTests(unittest.TestCase):
                 self.assertEqual(api.BUNDLE.called, bool(arch))
                 if arch:
                     self.assertTrue(api.BUNDLE.call_args.kwargs['info_plist']['LSUIElement'])
+                    self.assertEqual(api.BUNDLE.call_args.kwargs['version'], VERSION.partition('-')[0])
+                    for suffix in ('.cpython-311-darwin.so', '.pyd', '.abi3.so.bak'):
+                        with self.subTest(suffix=suffix), patch.object(graph, 'binaries', [
+                                *graph.binaries[1:], ('PySide6/QtCore' + suffix, 'fixture', 'EXTENSION')]):
+                            with self.assertRaisesRegex(ValueError, 'PySide6.QtCore'):
+                                runpy.run_path(spec, init_globals=scope)
                 for missing in ('ai_usage_tracker.qtapp.dialog', 'PySide6/QtWidgets',
                                 'Security' if arch else 'win32cred'):
                     with self.subTest(missing=missing):
@@ -78,6 +87,11 @@ class InputTests(unittest.TestCase):
                 if target == 'windows-x64':
                     graph.binaries.remove(('win32cred.pyd', 'fixture', 'EXTENSION'))
                     for dest, kind in [('other/win32cred.pyd', 'EXTENSION'),
+                                       ('win32cred.dll', 'EXTENSION'),
+                                       ('win32cred.pyd.bak', 'EXTENSION'),
+                                       ('win32cred.cp311-win_amd64.pyd', 'EXTENSION'),
+                                       ('win32cred.cp312-win_arm64.pyd', 'EXTENSION'),
+                                       ('win32cred.so', 'EXTENSION'),
                                        ('win32/nested/win32cred.pyd', 'EXTENSION'),
                                        ('win32/win32cred.pyd', 'BINARY'),
                                        ('win32/win32cred.dll', 'EXTENSION')]:
@@ -85,7 +99,8 @@ class InputTests(unittest.TestCase):
                                 graph, 'binaries', [*graph.binaries, (dest, 'fixture', kind)]):
                             with self.assertRaisesRegex(ValueError, 'win32cred'):
                                 runpy.run_path(spec, init_globals=scope)
-                    for dest in (r'win32\win32cred.pyd', 'win32/win32cred.pyd'):
+                    for dest in (r'win32\win32cred.pyd', 'win32/win32cred.pyd',
+                                 'win32cred.cp312-win_amd64.pyd', 'win32/win32cred.cp312-win_amd64.pyd'):
                         with self.subTest(dest=dest), patch.object(
                                 graph, 'binaries', [*graph.binaries, (dest, 'fixture', 'EXTENSION')]):
                             runpy.run_path(spec, init_globals=scope)

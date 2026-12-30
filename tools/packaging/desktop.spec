@@ -1,4 +1,5 @@
 import sys
+from importlib.machinery import EXTENSION_SUFFIXES
 from pathlib import Path, PureWindowsPath
 
 from PyInstaller.utils.hooks import collect_data_files, collect_submodules
@@ -37,11 +38,14 @@ collected = {name for name, _, kind in a.pure if kind.startswith('PYMODULE')}
 for dest, _, kind in a.binaries:
     if kind == 'EXTENSION':
         path = Path(dest) if mac else PureWindowsPath(dest)
+        stem, dot, suffix = path.name.partition('.')
+        if dot + suffix not in EXTENSION_SUFFIXES:
+            continue
         # PyInstaller's pyimod04_pywin32 adds the relocated win32 directory to sys.path.
-        if not mac and path == PureWindowsPath('win32/win32cred.pyd'):
+        if not mac and path.parent == PureWindowsPath('win32') and stem == 'win32cred':
             collected.add('win32cred')
             continue
-        collected.add('.'.join((*path.parts[:-1], path.name.partition('.')[0])))
+        collected.add('.'.join((*path.parts[:-1], stem)))
 if required - collected:
     raise PreflightError(f'Missing frozen modules: {sorted(required - collected)}')
 pyz = PYZ(a.pure)

@@ -31,9 +31,18 @@ def launch(exe: Path, home: Path) -> None:
     env['PATH'] = os.defpath
     env['FREEZE_SMOKE_HOME'] = str(home)
     env['PYTHONTZPATH'] = ''
-    subprocess.run([str(exe)], cwd=home, env=env, check=True, timeout=45, stdin=subprocess.DEVNULL)
-    if (home / 'frozen.ok').read_bytes() != b'event-loop':
-        raise PreflightError('Frozen launch did not complete')
+    try:
+        subprocess.run([str(exe)], cwd=home, env=env, check=True, timeout=45, stdin=subprocess.DEVNULL)
+        if (home / 'frozen.ok').read_bytes() != b'event-loop':
+            raise PreflightError('Frozen launch did not complete')
+    finally:
+        try:
+            with (home / 'frozen.log').open('rb') as log:
+                evidence = log.read(8192).decode('utf-8', errors='replace')
+        except OSError as exc:
+            evidence = f'No child diagnostics ({type(exc).__name__})'
+        for line in evidence.splitlines():
+            print('probe:', line, file=sys.stderr)
 
 
 if __name__ == '__main__':
