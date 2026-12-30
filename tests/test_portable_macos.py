@@ -1,4 +1,6 @@
 import plistlib
+import runpy
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -10,6 +12,45 @@ from ai_usage_tracker.macos import icons
 from ai_usage_tracker.macos.services import Login, load_key, notify, open_url, save_key
 from ai_usage_tracker.notifications import Alert
 from ai_usage_tracker.providers.openrouter import ACTIVITY, DASHBOARD
+
+
+class ActivationTests(unittest.TestCase):
+    def setUp(self) -> None:
+        kit = Mock(NSApplicationActivationPolicyAccessory=1)
+        self.app = kit.NSApplication.sharedApplication.return_value
+        self.status_bar = kit.NSStatusBar.systemStatusBar
+        foundation = Mock(NSObject=type('NSObject', (), {'new': Mock()}))
+        with patch.dict(sys.modules, AppKit=kit, Foundation=foundation, objc=Mock()):
+            self.create = runpy.run_module('ai_usage_tracker.macos.appkit')['StatusBar']
+
+    def test_already_accessory(self) -> None:
+        self.app.activationPolicy.return_value = 1
+        self.app.setActivationPolicy_.return_value = False
+        self.create()
+        self.app.setActivationPolicy_.assert_not_called()
+        self.status_bar.assert_called_once_with()
+
+    def test_transition_to_accessory(self) -> None:
+        self.app.activationPolicy.side_effect = [0, 1]
+        self.app.setActivationPolicy_.return_value = True
+        self.create()
+        self.app.setActivationPolicy_.assert_called_once_with(1)
+        self.assertEqual(self.app.activationPolicy.call_count, 2)
+        self.status_bar.assert_called_once_with()
+
+    def test_refused_transition(self) -> None:
+        self.app.activationPolicy.return_value = 0
+        self.app.setActivationPolicy_.return_value = False
+        with self.assertRaises(portable.ServiceUnavailable):
+            self.create()
+        self.status_bar.assert_not_called()
+
+    def test_wrong_final_policy(self) -> None:
+        self.app.activationPolicy.side_effect = [0, 2]
+        self.app.setActivationPolicy_.return_value = True
+        with self.assertRaises(portable.ServiceUnavailable):
+            self.create()
+        self.status_bar.assert_not_called()
 
 
 class ShellTests(unittest.TestCase):

@@ -66,8 +66,10 @@ def _title(frame: Frame, images):
 class StatusBar:
     def __init__(self) -> None:
         app = ak.NSApplication.sharedApplication()
-        if not app.setActivationPolicy_(ak.NSApplicationActivationPolicyAccessory):
-            raise ServiceUnavailable('Cannot activate menu bar mode')
+        accessory = ak.NSApplicationActivationPolicyAccessory
+        if app.activationPolicy() != accessory:
+            if not app.setActivationPolicy_(accessory) or app.activationPolicy() != accessory:
+                raise ServiceUnavailable('Cannot activate menu bar mode')
         self.target = AUTMenuTarget.new()
         self.target.actions = {}
         self.menu = ak.NSMenu.new()

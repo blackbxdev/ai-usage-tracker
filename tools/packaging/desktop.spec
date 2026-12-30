@@ -1,0 +1,57 @@
+import sys
+from importlib.machinery import EXTENSION_SUFFIXES
+from pathlib import Path, PureWindowsPath
+
+from PyInstaller.utils.hooks import collect_data_files, collect_submodules
+
+sys.path.insert(0, str(Path(SPECPATH).parents[1]))
+from tools.packaging.freeze import DATA, IDENTIFIER, NAME, ROOT, checked_target, PreflightError
+
+target, tag, *options = sys.argv[1:]
+if options not in ([], ['--smoke']):
+    raise PreflightError('Unexpected spec arguments')
+checked_target(target, tag)
+mac = target.startswith('macos-')
+arch = {'macos-arm64': 'arm64', 'macos-x64': 'x86_64', 'windows-x64': None}[target]
+native = ['objc', 'Foundation', 'AppKit', 'Security', 'UserNotifications'] if mac else ['win32cred']
+excluded = ['win32cred', 'ai_usage_tracker.windows'] if mac else [
+    'ai_usage_tracker.macos', 'objc', 'Foundation', 'AppKit', 'Security', 'UserNotifications']
+data = [(str(ROOT / name), str(Path(name).parent)) for name in DATA]
+# PyInstaller's PySide6 hooks select plugins for the imported Qt modules.
+scripts = [str(ROOT / 'tools/packaging/launcher.py')]
+if options:
+    scripts.insert(0, str(ROOT / 'tools/packaging/frozen_probe.py'))
+a = Analysis(scripts, pathex=[str(ROOT)],
+             datas=data + collect_data_files('tzdata'),
+             hiddenimports=native + collect_submodules('tzdata') + [
+                 'ai_usage_tracker.' + target.partition('-')[0],
+                 'PySide6.QtCore', 'PySide6.QtGui', 'PySide6.QtWidgets'],
+             excludes=excluded + ['gi', 'ai_usage_tracker.desktop', 'ai_usage_tracker.ui',
+                                   'PyQt5', 'PyQt6', 'PySide2', 'tkinter'])
+shell = ('macos', 'macos.services', 'macos.login', 'macos.appkit', 'macos.icons') if mac else (
+    'windows', 'windows.services', 'windows.tray')
+required = {'ai_usage_tracker.' + name for name in (
+    'qtapp', 'qtapp.__main__', 'qtapp.host', 'qtapp.dialog', 'qtapp.forms', 'qtapp.preferences',
+    'qtapp.preview', 'portable', 'config', 'scheduler', *shell)}
+required.update(['PySide6.QtCore', 'PySide6.QtGui', 'PySide6.QtWidgets', 'tzdata', *native])
+collected = {name for name, _, kind in a.pure if kind.startswith('PYMODULE')}
+for dest, _, kind in a.binaries:
+    if kind == 'EXTENSION':
+        path = Path(dest) if mac else PureWindowsPath(dest)
+        stem, dot, suffix = path.name.partition('.')
+        if dot + suffix not in EXTENSION_SUFFIXES:
+            continue
+        # PyInstaller's pyimod04_pywin32 adds the relocated win32 directory to sys.path.
+        if not mac and path.parent == PureWindowsPath('win32') and stem == 'win32cred':
+            collected.add('win32cred')
+            continue
+        collected.add('.'.join((*path.parts[:-1], stem)))
+if required - collected:
+    raise PreflightError(f'Missing frozen modules: {sorted(required - collected)}')
+pyz = PYZ(a.pure)
+exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name=NAME, console=False,
+          upx=False, target_arch=arch)
+folder = COLLECT(exe, a.binaries, a.datas, upx=False, name=NAME)
+if mac:
+    app = BUNDLE(folder, name=NAME + '.app', bundle_identifier=IDENTIFIER,
+                 version=tag[1:].partition('-')[0], info_plist={'LSUIElement': True})
