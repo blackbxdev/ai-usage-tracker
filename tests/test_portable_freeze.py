@@ -33,6 +33,16 @@ class InputTests(unittest.TestCase):
     def test_spec(self) -> None:
         for target, arch in [('windows-x64', None), ('macos-arm64', 'arm64'), ('macos-x64', 'x86_64')]:
             api = Mock()
+            graph = api.Analysis.return_value
+            modules = ['ai_usage_tracker.' + name for name in (
+                'qtapp', 'qtapp.__main__', 'qtapp.host', 'qtapp.dialog', 'qtapp.forms', 'qtapp.preview',
+                'qtapp.preferences', 'portable', 'config', 'scheduler', 'windows', 'windows.services',
+                'windows.tray', 'macos', 'macos.services', 'macos.appkit', 'macos.login', 'macos.icons')]
+            modules.extend(['objc', 'Foundation', 'AppKit', 'Security', 'UserNotifications', 'tzdata'])
+            graph.pure = [(name, 'fixture.py', 'PYMODULE') for name in modules]
+            graph.binaries = [(f'PySide6/{name}.abi3.so', 'fixture', 'EXTENSION')
+                              for name in ('QtCore', 'QtGui', 'QtWidgets')]
+            graph.binaries.append(('win32cred.pyd', 'fixture', 'EXTENSION'))
             hooks = Mock()
             hooks.collect_data_files.return_value = []
             hooks.collect_submodules.return_value = ['tzdata']
@@ -40,9 +50,11 @@ class InputTests(unittest.TestCase):
                   patch.object(sys, 'argv', ['desktop.spec', target, TAG]),
                   patch.dict(sys.modules, {'PyInstaller.utils.hooks': hooks}),
                   patch.object(freeze, 'native_target', return_value=target)):
-                runpy.run_path(str(freeze.TOOLS / 'desktop.spec'), init_globals={
+                scope = {
                     'SPECPATH': str(freeze.TOOLS), 'Analysis': api.Analysis, 'EXE': api.EXE,
-                    'COLLECT': api.COLLECT, 'PYZ': api.PYZ, 'BUNDLE': api.BUNDLE})
+                    'COLLECT': api.COLLECT, 'PYZ': api.PYZ, 'BUNDLE': api.BUNDLE}
+                spec = str(freeze.TOOLS / 'desktop.spec')
+                runpy.run_path(spec, init_globals=scope)
                 self.assertFalse(api.EXE.call_args.kwargs['console'])
                 self.assertEqual(api.EXE.call_args.kwargs['target_arch'], arch)
                 self.assertTrue(api.EXE.call_args.kwargs['exclude_binaries'])
@@ -54,6 +66,15 @@ class InputTests(unittest.TestCase):
                 self.assertEqual(api.BUNDLE.called, bool(arch))
                 if arch:
                     self.assertTrue(api.BUNDLE.call_args.kwargs['info_plist']['LSUIElement'])
+                for missing in ('ai_usage_tracker.qtapp.dialog', 'PySide6/QtWidgets',
+                                'Security' if arch else 'win32cred'):
+                    with self.subTest(missing=missing):
+                        entries = graph.pure if missing in modules else graph.binaries
+                        entry = next(row for row in entries if row[0].startswith(missing))
+                        entries.remove(entry)
+                        with self.assertRaisesRegex(ValueError, missing.replace('/', '.')):
+                            runpy.run_path(spec, init_globals=scope)
+                        entries.append(entry)
 
 
 class FreezeTests(unittest.TestCase):
@@ -104,10 +125,11 @@ class FreezeTests(unittest.TestCase):
                 libs = base / 'Frameworks' if mac else base / '_internal'
                 data = base / 'Resources' if mac else libs
                 plugin = 'libqcocoa.dylib' if mac else 'qwindows.dll'
+                location = libs / ('PySide6/Qt/plugins' if mac else 'PySide6/plugins') / 'platforms' / plugin
 
                 def populate(*args, **kwargs) -> None:
                     files = [base / 'MacOS' / NAME if mac else base / (NAME + '.exe'),
-                             data / 'tzdata/zoneinfo/UTC', libs / 'PySide6/plugins/platforms' / plugin]
+                             data / 'tzdata/zoneinfo/UTC', location]
                     for part in ('Core', 'Gui', 'Widgets'):
                         files.append(libs / (f'Qt{part}.framework/Versions/A/Qt{part}' if mac
                                              else f'PySide6/Qt6{part}.dll'))
@@ -126,6 +148,15 @@ class FreezeTests(unittest.TestCase):
                 cmd = self.run_freezer.call_args.args[0]
                 self.assertIn('PyInstaller', cmd)
                 self.assertIn(target, cmd)
-                (libs / 'PySide6/plugins/platforms' / plugin).unlink()
+                wrong = libs / ('PySide6/plugins/platforms' if mac else 'other/platforms') / plugin
+                wrong.parent.mkdir(parents=True)
+                location.rename(wrong)
+                with self.assertRaisesRegex(ValueError, plugin):
+                    freeze.verify(product, mac)
+                if sys.platform != 'win32':
+                    location.symlink_to(wrong)
+                    freeze.verify(product, mac)
+                    location.unlink()
+                wrong.unlink()
                 with self.assertRaisesRegex(ValueError, plugin):
                     freeze.verify(product, mac)

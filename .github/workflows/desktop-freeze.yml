@@ -1,0 +1,37 @@
+name: Native desktop freeze
+
+on:
+  pull_request:
+    branches: [integration/v3-cross-platform]
+
+permissions:
+  contents: read
+
+jobs:
+  freeze:
+    name: Freeze and launch / ${{ matrix.target }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2025
+            arch: x64
+            target: windows-x64
+          - os: macos-15
+            arch: arm64
+            target: macos-arm64
+          - os: macos-15-intel
+            arch: x64
+            target: macos-x64
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+          architecture: ${{ matrix.arch }}
+      - run: 'python -I -m pip install --only-binary=:all: --no-input -r tools/packaging/requirements-freeze.txt'
+      - run: python -IB tools/packaging/smoke.py ${{ matrix.target }}

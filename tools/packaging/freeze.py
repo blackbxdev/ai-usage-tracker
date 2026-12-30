@@ -80,8 +80,11 @@ def verify(product: Path, mac: bool) -> None:
     for path in (executable, data / 'tzdata/zoneinfo/UTC', *(data / name for name in DATA)):
         if not present(path):
             raise PreflightError(f'Missing output: {path}')
-    plugin = 'libqcocoa.dylib' if mac else 'qwindows.dll'
-    patterns = [f'platforms/{plugin}']
+    plugin = libs / ('PySide6/Qt/plugins/platforms/libqcocoa.dylib' if mac else
+                     'PySide6/plugins/platforms/qwindows.dll')
+    if not present(plugin):
+        raise PreflightError(f'Missing Qt platform plugin: {plugin}')
+    patterns = []
     for part in ('Core', 'Gui', 'Widgets'):
         patterns.append(f'Qt{part}.framework/Versions/*/Qt{part}' if mac else f'Qt6{part}.dll')
     for pattern in patterns:
@@ -94,17 +97,19 @@ def verify(product: Path, mac: bool) -> None:
             raise PreflightError('Invalid menu bar bundle metadata')
 
 
-def build(target: str, tag: str, output: Path) -> Path:
+def build(target: str, tag: str, output: Path, *, smoke: bool = False) -> Path:
     checked_target(target, tag)
     dependencies()
     spec = TOOLS / 'desktop.spec'
-    for path in (spec, TOOLS / 'launcher.py', ROOT / 'ai_usage_tracker/qtapp/host.py'):
+    for path in (spec, TOOLS / 'launcher.py', ROOT / 'ai_usage_tracker/qtapp/host.py',
+                 ROOT / 'ai_usage_tracker/qtapp/dialog.py'):
         if not path.is_file() or path.is_symlink() or not path.stat().st_size:
             raise PreflightError(f'Missing build input: {path}')
     output.mkdir(parents=True, exist_ok=False)
     dist = output.resolve() / 'dist'
     subprocess.run([sys.executable, '-IB', '-m', 'PyInstaller', '--distpath', str(dist),
-                    '--workpath', str(output.resolve() / 'work'), str(spec), '--', target, tag],
+                    '--workpath', str(output.resolve() / 'work'), str(spec), '--', target, tag,
+                    *(['--smoke'] if smoke else [])],
                    cwd=ROOT, check=True, stdin=subprocess.DEVNULL)
     mac = target.startswith('macos-')
     product = dist / (NAME + '.app' if mac else NAME)
