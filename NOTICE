@@ -1,0 +1,34 @@
+AI Usage Tracker | Windows and macOS credits
+
+AI Usage Tracker is distributed under PolyForm Shield 1.0.0 (see LICENSE).
+Third-party software and artwork retain their own terms.
+These credits describe desktop build inputs, not a complete binary inventory or a substitute for upstream licenses.
+See docs/DESKTOP-NOTICES.md for sources and outstanding distribution checks.
+
+Shared runtime
+
+CPython: Python Software Foundation and contributors, PSF License Version 2 and accompanying notices.
+Qt for Python: PySide6-Essentials and shiboken6 6.10.2, Qt for Python Team.
+The Windows PySide6 6.10.2 package also depends on PySide6-Addons 6.10.2.
+All four packages list LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only.
+The underlying Qt libraries and plugins require separate review.
+tzdata 2025.3: Copyright (c) 2020, Paul Ganssle (Google), Apache License 2.0.
+
+Platform bindings
+
+Windows: pywin32 311, Mark Hammond and contributors.
+The default Pythonwin license credits Copyright (c) 1994-2008, Mark Hammond, with exceptions for individual files.
+macOS: pyobjc-core, pyobjc-framework-Cocoa, pyobjc-framework-Security and pyobjc-framework-UserNotifications 11.1, Ronald Oussoren and other PyObjC contributors, MIT.
+
+Frozen executable
+
+PyInstaller Development Team and predecessors: GPL-2.0-or-later with a bootloader exception for covered combinations.
+The build tool and the compiled bootloader embedded in an executable are distinct.
+
+Provider artwork
+
+The favicons in assets/providers identify OpenRouter (balance.png), OpenAI's Codex (quota.png) and Anthropic's Claude (claude.png).
+The marks belong to OpenRouter, OpenAI and Anthropic, respectively.
+Anthropic, Claude and the Anthropic mark are trademarks of Anthropic, PBC.
+AI Usage Tracker is independent and is not affiliated with or endorsed by these providers.
+The project license grants no rights to use or redistribute their artwork.
