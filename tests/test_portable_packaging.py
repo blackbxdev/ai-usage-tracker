@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from tools.packaging.preflight import artifact_name, preflight
+from tools.packaging.preflight import PreflightError, artifact_name, preflight
 
 
 class PackagingTests(unittest.TestCase):
@@ -73,6 +73,61 @@ class PackagingTests(unittest.TestCase):
         for target in ('macos-arm64', 'macos-x64'):
             self.assertEqual(preflight(self.root, target, 'v3.0.0-beta.1'),
                              f'ai-usage-tracker-v3.0.0-beta.1-{target}.dmg')
+
+    def test_invalid_manifests_fail_api_and_cli(self) -> None:
+        shell = self.root / 'ai_usage_tracker/macos'
+        shell.mkdir()
+        (shell / '__init__.py').write_bytes(b'raise AssertionError')
+        windows = 'requirements-windows.txt'
+        qt = 'requirements-qt.txt'
+        cases = (
+            ('windows-x64', windows, 'pywin32==...'),
+            ('windows-x64', windows, 'pywin32==3..1'),
+            ('windows-x64', windows, 'pywin32==311 garbage'),
+            ('windows-x64', qt, 'PySide6-Essentials==.'),
+            ('windows-x64', windows, 'pywin32==311; sys_platform == "darwin"'),
+            ('macos-arm64', 'requirements-macos.txt', 'pyobjc-framework-Cocoa==11.1 ; sys_platform == "win32"'),
+            ('macos-x64', qt, 'PySide6-Essentials==6.10.2; sys_platform == "win32"'),
+            ('windows-x64', windows, 'pywin32==311; sys_platform == "win32" or True'),
+            ('windows-x64', windows, 'pywin32==311; python_version >= "3.12"'),
+            ('windows-x64', windows, 'pywin32==311\nother>=1'),
+        )
+        for target, name, text in cases:
+            path = self.root / name
+            path.write_text(text, encoding='utf-8')
+            with self.subTest(api=text):
+                with self.assertRaises(PreflightError) as error:
+                    preflight(self.root, target, 'v3.0.0')
+                self.assertIn(name, str(error.exception))
+            with self.subTest(cli=text):
+                result = self.cli(target, 'v3.0.0')
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(result.stdout, '')
+                self.assertIn(name, result.stderr)
+            path.write_bytes(self.files.get(name, b'pyobjc-framework-Cocoa==11.1'))
+
+    def test_target_markers_for_stable_and_beta(self) -> None:
+        shell = self.root / 'ai_usage_tracker/macos'
+        shell.mkdir()
+        (shell / '__init__.py').write_bytes(b'raise AssertionError')
+        (self.root / 'requirements-qt.txt').write_bytes(
+            b'# Shared\nPySide6-Essentials==6.10.2\nshiboken6==6.10.2\ntzdata==2025.3\n')
+        (self.root / 'requirements-windows.txt').write_bytes(
+            b"PySide6==6.10.2; sys_platform == 'win32'\npywin32==311; sys_platform == 'win32'\n")
+        (self.root / 'requirements-macos.txt').write_bytes(
+            b"pyobjc-core==11.1 ; sys_platform == 'darwin'\n"
+            b"pyobjc-framework-Cocoa==11.1 ; sys_platform == 'darwin'\n"
+            b"pyobjc-framework-Security==11.1 ; sys_platform == 'darwin'\n"
+            b"pyobjc-framework-UserNotifications==11.1 ; sys_platform == 'darwin'\n")
+        for tag in ('v3.0.0', 'v3.0.0-beta.2'):
+            (self.root / 'ai_usage_tracker/version.py').write_bytes(f"VERSION = '{tag[1:]}'\n".encode())
+            for target in ('windows-x64', 'macos-arm64', 'macos-x64'):
+                with self.subTest(tag=tag, target=target):
+                    expected = artifact_name(target, tag)
+                    self.assertEqual(preflight(self.root, target, tag), expected)
+                    result = self.cli(target, tag)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(result.stdout.strip(), expected)
 
     def test_cli_success_without_site_packages(self) -> None:
         result = self.cli('windows-x64', 'v3.0.0')

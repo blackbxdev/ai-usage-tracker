@@ -15,6 +15,13 @@ from ai_usage_tracker.updates.versions import order
 
 TARGETS: Final = {'windows-x64': 'exe', 'macos-arm64': 'dmg', 'macos-x64': 'dmg'}
 DEPENDENCIES: Final = {'windows': 'pywin32', 'macos': 'pyobjc-framework-Cocoa'}
+PLATFORMS: Final = {'windows': 'win32', 'macos': 'darwin'}
+PIN: Final = re.compile(
+    r'(?P<package>[a-zA-Z0-9](?:[a-zA-Z0-9._-]*[a-zA-Z0-9])?)'
+    r'[ \t]*==[ \t]*[0-9]+(?:\.[0-9]+)*'
+    r'''(?:[ \t]*;[ \t]*sys_platform[ \t]*==[ \t]*(?P<quote>['"])(?P<platform>win32|darwin)(?P=quote))?'''
+    r'(?:[ \t]+#.*)?'
+)
 VERSION_FILE: Final = 'ai_usage_tracker/version.py'
 
 
@@ -31,6 +38,22 @@ def artifact_name(target: str, tag: str) -> str:
     except ValueError as exc:
         raise PreflightError('Expected a stable or beta tag, e.g. v3.0.0 or v3.0.0-beta.1') from exc
     return f'ai-usage-tracker-{tag}-{target}.{TARGETS[target]}'
+
+
+def _manifest_error(text: str, package: str, platform: str) -> str | None:
+    found = False
+    for number, raw in enumerate(text.splitlines(), 1):
+        line = raw.strip()
+        if not line or line.startswith('#'):
+            continue
+        pin = PIN.fullmatch(line)
+        if not pin:
+            return f'line {number}: expected a numeric == pin with optional sys_platform equality'
+        if pin['package'].lower() == package.lower() and pin['platform'] in (None, platform):
+            found = True
+    if not found:
+        return f'expected a pinned {package} requirement for {platform}'
+    return None
 
 
 def preflight(root: Path, target: str, tag: str) -> str:
@@ -65,10 +88,9 @@ def preflight(root: Path, target: str, tag: str) -> str:
         elif name == VERSION_FILE and text != f"VERSION = '{tag[1:]}'":
             errors.append(f"{name}: expected VERSION = '{tag[1:]}'")
         elif name in requirements:
-            package = requirements[name]
-            if not re.search(rf'^[ \t]*{re.escape(package)}[ \t]*==[ \t]*[0-9.]+(?:[ \t;#]|$)',
-                             text, re.IGNORECASE | re.MULTILINE):
-                errors.append(f'{name}: expected a pinned {package} requirement')
+            problem = _manifest_error(text, requirements[name], PLATFORMS[shell])
+            if problem:
+                errors.append(f'{name}: {problem}')
     if errors:
         raise PreflightError('\n'.join(errors))
     return artifact
