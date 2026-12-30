@@ -1,0 +1,5 @@
+# In addition to the shared Qt environment. PyObjC (MIT); include notices.
+pyobjc-core==11.1 ; sys_platform == 'darwin'
+pyobjc-framework-Cocoa==11.1 ; sys_platform == 'darwin'
+pyobjc-framework-Security==11.1 ; sys_platform == 'darwin'
+pyobjc-framework-UserNotifications==11.1 ; sys_platform == 'darwin'
