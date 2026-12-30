@@ -1,0 +1,29 @@
+name: Windows per-user installer
+
+on:
+  pull_request:
+    branches: [integration/v3-cross-platform]
+
+permissions:
+  contents: read
+
+jobs:
+  installer:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - run: 'python -I -m pip install --only-binary=:all: --no-input -r tools/packaging/requirements-freeze.txt'
+      - run: choco install nsis --version=3.11 --yes --no-progress --allow-downgrade
+      - run: python -IB tools/ci/portable.py x64
+      - name: Build and exercise installer on disposable runner
+        shell: pwsh
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: ./tools/packaging/nsis_smoke.ps1
