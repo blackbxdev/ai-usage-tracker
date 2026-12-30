@@ -8,6 +8,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import unicodedata
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager, suppress
 from pathlib import Path
@@ -155,6 +156,12 @@ def build(target: str, tag: str, output: Path) -> Path:
     parent = output.parent.resolve(strict=True)
     if any(part.casefold() == 'applications' for part in parent.parts):
         raise PreflightError('Use a disposable output directory')
+    destination = os.getenv('DESKTOP_INVENTORY')
+    if destination is not None:
+        report = Path(destination)
+        if (parent.samefile(report.parent) and unicodedata.normalize('NFD', report.name.casefold())
+                == unicodedata.normalize('NFD', output.name.casefold())):
+            raise PreflightError('Inventory report conflicts with DMG output directory')
     pending = Path(tempfile.mkdtemp(dir=parent, prefix='.dmg-'))
     directory = pending.lstat()
     staged = pending / name

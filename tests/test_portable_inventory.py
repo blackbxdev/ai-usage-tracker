@@ -8,7 +8,7 @@ from importlib import metadata
 from pathlib import Path, PurePosixPath
 from unittest.mock import patch
 
-from tools.packaging import freeze, inventory
+from tools.packaging import dmg, freeze, inventory
 from tools.packaging.preflight import PreflightError
 
 
@@ -114,6 +114,31 @@ class InventoryTests(unittest.TestCase):
         with self.assertRaises(FileExistsError):
             self.emit()
         self.assertEqual(self.report.read_bytes(), b'keep')
+
+    def test_dmg_output_collision_and_retry(self) -> None:
+        target = 'macos-arm64'
+        tag = 'v' + dmg.VERSION
+        self.enterContext(patch.object(freeze, 'native_target', return_value=target))
+        self.enterContext(patch.object(freeze, 'build', return_value=self.app))
+        self.enterContext(patch.object(dmg, '_package', side_effect=lambda image, app, arch: image.write_bytes(b'dmg')))
+        outputs = [self.report, self.base / 'REVIEW.JSON', self.app / '..' / 'review.json']
+        if os.name != 'nt':
+            alias = self.base / 'alias'
+            alias.symlink_to(self.base, target_is_directory=True)
+            outputs.append(alias / 'review.json')
+        before = set(self.base.iterdir())
+        for output in outputs:
+            with self.subTest(output=output):
+                with self.assertRaises(PreflightError):
+                    dmg.build(target, tag, output)
+                self.assertEqual(set(self.base.iterdir()), before)
+
+        corrected = self.base / 'inventory.json'
+        os.environ['DESKTOP_INVENTORY'] = str(corrected)
+        image = dmg.build(target, tag, self.report)
+        self.assertEqual(image.read_bytes(), b'dmg')
+        self.assertEqual(json.loads(corrected.read_bytes())['target'], target)
+        self.assertEqual(set(self.base.iterdir()), before | {self.report, corrected})
 
     def test_workflows(self) -> None:
         for job, build in [('windows-nsis', 'nsis_smoke.ps1'), ('macos-dmg', 'dmg.py')]:
