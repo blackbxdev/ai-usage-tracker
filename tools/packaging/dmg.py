@@ -18,6 +18,7 @@ if __name__ == '__main__':
 
 from ai_usage_tracker.version import VERSION
 from tools.packaging import freeze
+from tools.packaging.inventory import capture
 from tools.packaging.preflight import PreflightError, preflight
 
 ARCH: Final = {'macos-arm64': 'arm64', 'macos-x64': 'x86_64'}
@@ -163,6 +164,7 @@ def build(target: str, tag: str, output: Path) -> Path:
         with tempfile.TemporaryDirectory(dir=parent) as tmp:
             work = Path(tmp)
             app = freeze.build(target, tag, work / 'freeze')
+            capture(app, target, tag)
             image = work / name
             _package(image, app, ARCH[target])
             verified = image.lstat()

@@ -32,9 +32,17 @@ jobs:
           architecture: ${{ matrix.arch }}
       - run: 'python -I -m pip install --only-binary=:all: --no-input -r tools/packaging/requirements-freeze.txt'
       - name: Freeze, verify read-only mount and compare disposable copy
+        env:
+          DESKTOP_INVENTORY: ${{ runner.temp }}/inventory.json
         run: |
           set -eu
           export HOME="$(mktemp -d "$RUNNER_TEMP/dmg.XXXXXXXX")"
           export TMPDIR="$HOME/tmp" CLAUDE_CONFIG_DIR="$HOME/.claude"
           mkdir -m 700 "$TMPDIR"
           python -IB tools/packaging/dmg.py "${{ matrix.target }}" "$HOME/output"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: inventory-${{ matrix.target }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/inventory.json
+          retention-days: 3
+          if-no-files-found: error
