@@ -1,4 +1,5 @@
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -6,6 +7,18 @@ from unittest.mock import patch
 
 from ai_usage_tracker.version import VERSION
 from tools.packaging import nsis, nsis_apply as transaction
+
+
+def temporary_alias(base: Path) -> Path:
+    target = base / 'temporary'
+    target.mkdir()
+    alias = base / 'alias'
+    if sys.platform == 'win32':
+        subprocess.run(['cmd.exe', '/d', '/c', 'mklink', '/J', alias.name, target.name],
+                       cwd=base, check=True, capture_output=True, timeout=10)
+    else:
+        alias.symlink_to(target, target_is_directory=True)
+    return alias
 
 
 class WindowsInstaller(unittest.TestCase):
@@ -51,26 +64,38 @@ class WindowsInstaller(unittest.TestCase):
             nsis.inventory(self.product)
 
     def test_failed_compiler_does_not_publish_partial_artifact(self) -> None:
-        def frozen(target: str, tag: str, output: Path) -> Path:
-            self.product.mkdir(parents=True)
-            (self.product / 'app.exe').write_bytes(b'app')
-            return self.product
+        output = temporary_alias(self.root) / 'new output'
+
+        def frozen(product: Path, mac: bool) -> None:
+            self.assertEqual(product, output.resolve(strict=True) / 'freeze/dist' / nsis.freeze.NAME)
+            self.assertFalse(mac)
+            product.mkdir(parents=True)
+            (product / 'app.exe').write_bytes(b'app')
 
         def fail(directory: Path, version: str) -> None:
             (directory / 'setup.exe').write_bytes(b'partial')
             raise subprocess.CalledProcessError(1, 'makensis')
 
-        with (patch.object(nsis.freeze, 'checked_target'), patch.object(nsis.freeze, 'build', frozen),
+        with (patch.object(nsis.freeze, 'checked_target'), patch.object(nsis.freeze, 'dependencies'),
+              patch.object(nsis.freeze.subprocess, 'run'), patch.object(nsis.freeze, 'verify', frozen),
               patch.object(nsis, 'compile_setup', fail), self.assertRaises(subprocess.CalledProcessError)):
+            nsis.build(self.tag, output)
+        self.assertEqual((output / 'compiler/setup.exe').read_bytes(), b'partial')
+        self.assertFalse(list(output.glob('*.exe')))
+
+    def test_foreign_freeze_directory_never_reaches_compiler(self) -> None:
+        with (patch.object(nsis.freeze, 'checked_target'), patch.object(nsis.freeze, 'build', return_value=self.root),
+              patch.object(nsis, 'compile_setup') as compiler,
+              self.assertRaisesRegex(nsis.PreflightError, 'Unexpected freeze directory')):
             nsis.build(self.tag, self.out)
-        self.assertFalse(list(self.out.glob('*.exe')))
+        compiler.assert_not_called()
 
 
 class SyntheticTransaction(unittest.TestCase):
     def setUp(self) -> None:
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
-        base = Path(temp.name)
+        base = Path(temp.name).resolve(strict=True)
         self.root = base / 'destination'
         self.link = base / 'menu.lnk'
         self.payload = base / 'payload'
@@ -93,6 +118,14 @@ class SyntheticTransaction(unittest.TestCase):
         with self.assertRaises(OSError):
             transaction.apply(self.root, self.link, VERSION)
         self.assertEqual(list(self.root.iterdir()), [])
+
+    def test_redirected_install_parent_is_refused(self) -> None:
+        alias = temporary_alias(self.root.parent)
+        with self.assertRaisesRegex(OSError, 'Redirected installation path'):
+            transaction.apply(alias / 'destination', self.link, VERSION)
+        self.assertEqual(list(alias.resolve(strict=True).iterdir()), [])
+        self.assertFalse(self.link.exists())
+        self.assertIsNone(self.entry)
 
     def test_partial_write_restores_old_files(self) -> None:
         transaction.apply(self.root, self.link, VERSION)
