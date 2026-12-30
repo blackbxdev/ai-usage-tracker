@@ -1,0 +1,98 @@
+import base64
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+from tools.packaging.preflight import artifact_name, preflight
+
+
+class PackagingTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.files = {
+            'ai_usage_tracker/version.py': b"VERSION = '3.0.0'\n",
+            'ai_usage_tracker/qtapp/__main__.py': b'raise AssertionError',
+            'ai_usage_tracker/windows/__init__.py': b'raise AssertionError',
+            'requirements-qt.txt': b'PySide6-Essentials==6.10.2',
+            'requirements-windows.txt': b'pywin32==311',
+            'LICENSE': b'Sample license', 'NOTICE': b'Sample notice',
+        }
+        for icon in ('ai-usage-tracker', 'providers/balance', 'providers/quota', 'providers/claude'):
+            self.files[f'assets/{icon}.png'] = base64.b64decode(
+                'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk'
+                '+A8AAQUBAScY42YAAAAASUVORK5CYII=')
+        for name, data in self.files.items():
+            path = self.root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data)
+
+    def cli(self, target: str, tag: str) -> subprocess.CompletedProcess[str]:
+        script = Path(__file__).resolve().parents[1] / 'tools/packaging/preflight.py'
+        return subprocess.run([sys.executable, '-IBS', str(script), target, tag, '--root', str(self.root)],
+                              cwd=self.root, capture_output=True, text=True, timeout=10)
+
+    def test_stable_and_beta_names(self) -> None:
+        for tag in ('v3.0.0', 'v3.0.0-beta.12'):
+            for target, suffix in (('windows-x64', 'exe'), ('macos-arm64', 'dmg'), ('macos-x64', 'dmg')):
+                self.assertEqual(artifact_name(target, tag), f'ai-usage-tracker-{tag}-{target}.{suffix}')
+
+    def test_invalid_tags(self) -> None:
+        for tag in ('3.0.0', 'v03.0.0', 'v3.0.0-beta.0', 'v3.0.0-rc.1', 'v3.0.0/extra'):
+            with self.subTest(tag=tag), self.assertRaises(ValueError):
+                artifact_name('windows-x64', tag)
+
+    def test_each_input_required(self) -> None:
+        for name, data in self.files.items():
+            with self.subTest(name=name):
+                path = self.root / name
+                path.unlink()
+                with self.assertRaises(ValueError) as error:
+                    preflight(self.root, 'windows-x64', 'v3.0.0')
+                self.assertIn(name, str(error.exception))
+                path.write_bytes(data)
+
+    def test_invalid_inputs(self) -> None:
+        for name, data in [('NOTICE', b''), ('assets/providers/quota.png', b'not PNG'),
+                           ('requirements-windows.txt', b'pyobjc-core==11.1'),
+                           ('ai_usage_tracker/version.py', b'raise AssertionError')]:
+            with self.subTest(name=name):
+                (self.root / name).write_bytes(data)
+                with self.assertRaises(ValueError) as error:
+                    preflight(self.root, 'windows-x64', 'v3.0.0')
+                self.assertIn(name, str(error.exception))
+                (self.root / name).write_bytes(self.files[name])
+
+    def test_macos_beta(self) -> None:
+        (self.root / 'ai_usage_tracker/version.py').write_bytes(b"VERSION = '3.0.0-beta.1'\n")
+        shell = self.root / 'ai_usage_tracker/macos'
+        shell.mkdir()
+        (shell / '__init__.py').write_bytes(b'raise AssertionError')
+        (self.root / 'requirements-macos.txt').write_bytes(b'pyobjc-framework-Cocoa==11.1')
+        for target in ('macos-arm64', 'macos-x64'):
+            self.assertEqual(preflight(self.root, target, 'v3.0.0-beta.1'),
+                             f'ai-usage-tracker-v3.0.0-beta.1-{target}.dmg')
+
+    def test_cli_success_without_site_packages(self) -> None:
+        result = self.cli('windows-x64', 'v3.0.0')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), 'ai-usage-tracker-v3.0.0-windows-x64.exe')
+
+    def test_cli_reports_both_missing_native_inputs(self) -> None:
+        result = self.cli('macos-arm64', 'v3.0.0')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.stdout, '')
+        self.assertIn('ai_usage_tracker/macos/__init__.py', result.stderr)
+        self.assertIn('requirements-macos.txt', result.stderr)
+
+    def test_cli_rejects_unsupported_target_and_version_errors(self) -> None:
+        for target, tag, reason in [('windows-arm64', 'v3.0.0', 'target'),
+                                    ('windows-x64', 'v3.0.0-beta.1', 'version.py'),
+                                    ('windows-x64', 'v3.0', 'tag')]:
+            with self.subTest(target=target, tag=tag):
+                result = self.cli(target, tag)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(result.stdout, '')
+                self.assertIn(reason, result.stderr)
+                self.assertNotIn('Traceback', result.stderr)
