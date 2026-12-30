@@ -1,5 +1,5 @@
 from collections.abc import Callable, Iterable
-from contextlib import suppress
+from contextlib import ExitStack, suppress
 from copy import deepcopy
 from dataclasses import dataclass
 from typing import Never
@@ -26,11 +26,30 @@ def _missing(*_: str | bool | Alert) -> Never:
     raise ServiceUnavailable('Desktop service unavailable')
 
 
+class LoginTransaction:
+    def __init__(self, undo: Callable[[], None], commit: Callable[[], None]) -> None:
+        self._undo = undo
+        self._commit = commit
+        self._pending = True
+
+    def __call__(self) -> None:
+        if self._pending:
+            self._pending = False
+            self._undo()
+
+    def commit(self) -> None:
+        if self._pending:
+            self._pending = False
+            self._commit()
+
+
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Services:
     load_key: Callable[[], str] = _missing
     save_key: Callable[[str], None] = _missing
     set_login: Callable[[bool], None] = _missing
+    # Return an undo for this change only; a failed change must leave login intact.
+    change_login: Callable[[bool], Callable[[], None]] | None = None
     notify: Callable[[Alert], None] = _missing
     open_url: Callable[[str], None] = _missing
 
@@ -121,14 +140,20 @@ class Runtime:
         checked = config.validate_config(draft)
         old = bool(self._current['general']['launch_on_login'])
         new = bool(checked['general']['launch_on_login'])
-        try:
+        undo = None
+        with ExitStack() as rollback:
             if old != new:
-                self.services.set_login(new)
+                if self.services.change_login is not None:
+                    undo = self.services.change_login(new)
+                    rollback.callback(undo)
+                else:
+                    # Legacy setters can fail after partially applying the change.
+                    rollback.callback(self.services.set_login, old)
+                    self.services.set_login(new)
             config.save_config(checked)
-        except (OSError, RuntimeError, config.ConfigError):
-            if old != new:
-                self.services.set_login(old)
-            raise
+            rollback.pop_all()
+        if isinstance(undo, LoginTransaction):
+            undo.commit()
         for key in ('openrouter', 'codex'):
             before, after = self._current['providers'][key], checked['providers'][key]
             if (before['enabled'] and not after['enabled'] or any(
