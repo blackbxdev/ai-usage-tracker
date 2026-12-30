@@ -1,3 +1,4 @@
+import errno
 import hashlib
 import os
 import platform
@@ -98,19 +99,23 @@ def move(source: Path, target: Path, undo: ExitStack) -> None:
     undo.callback(target.rename, source)
 
 
-def apply(root: Path, link: Path, version: str | None) -> None:
+def apply(root: Path, link: Path, version: str | None) -> list[Path]:
     payload = Path(sys.executable).parent / 'payload'
     shortcut = payload.parent / 'app.lnk'
     fixed = {'DisplayName': NAME, 'InstallLocation': str(root), 'UninstallString': f'"{root / REMOVE}"'}
     old = registration()
+    for parent in reversed(link.parents):
+        if present(parent) and not parent.is_dir():
+            raise NotADirectoryError(parent)
+    has_link = present(link)
     owned: list[Path] = []
     if present(root):
         if old is None or not fixed.items() <= old.items() or 'DisplayVersion' not in old:
             raise OSError('Foreign install directory')
-        if digest(root / REMOVE) != old['Uninstaller'] or digest(link) != old['Shortcut']:
+        if digest(root / REMOVE) != old['Uninstaller'] or (has_link and digest(link) != old['Shortcut']):
             raise OSError('Changed installation metadata')
         owned = verified(root, old['Inventory'])
-    elif old is not None or present(link) or version is None:
+    elif old is not None or has_link or version is None:
         raise OSError('Conflicting install state')
 
     incoming: list[Path] = []
@@ -131,7 +136,8 @@ def apply(root: Path, link: Path, version: str | None) -> None:
         if owned:
             backup.mkdir()
             undo.callback(backup.rmdir)
-            move(link, saved_link, undo)
+            if has_link:
+                move(link, saved_link, undo)
             for path in owned:
                 for directory in reversed(path.parents):
                     if not present(backup / directory):
@@ -158,17 +164,44 @@ def apply(root: Path, link: Path, version: str | None) -> None:
         undo.callback(register, old)
         register(new)
         undo.pop_all()
-    if owned:
-        saved_link.unlink()
-        for path in owned:
-            (backup / path).unlink()
-        for directory in sorted({p for path in owned for p in path.parents}, reverse=True):
-            (backup / directory).rmdir()
-            with suppress(OSError):
-                (root / directory).rmdir()
+    leftovers: list[Path] = []
+    files = [backup / path for path in owned]
+    if has_link:
+        files.insert(0, saved_link)
+    for file in files:
+        try:
+            file.unlink(missing_ok=True)
+        except OSError:
+            leftovers.append(file)
+    active = {p for path in incoming for p in path.parents}
+    for directory in sorted({p for path in owned for p in path.parents}, reverse=True):
+        for base in (backup, root):
+            if base == root and directory in active:
+                continue
+            try:
+                (base / directory).rmdir()
+            except FileNotFoundError:
+                continue
+            except OSError as exc:
+                if base == backup or (exc.errno != errno.ENOTEMPTY and getattr(exc, 'winerror', None) != 145):
+                    leftovers.append(base / directory)
+    return leftovers
 
 
-def main() -> None:
+def cleanup_status(programs: Path, leftovers: list[Path]) -> int:
+    if not leftovers:
+        return 0
+    report = programs / f'AI Usage Tracker-cleanup-{uuid4().hex}.txt'
+    with suppress(OSError, UnicodeError):
+        with report.open('x', encoding='utf-8') as stream:
+            stream.write('Operation completed. Close apps using these paths. Remove only listed backup files '
+                         'and empty folders. Keep unrelated files.\n')
+            for path in leftovers:
+                stream.write(f'{path}\n')
+    return 3
+
+
+def main() -> int:
     if sys.platform != 'win32':
         raise OSError('Windows required')
     from win32com.shell import shell, shellcon
@@ -185,11 +218,12 @@ def main() -> None:
     programs.mkdir(exist_ok=True)
     lock = programs / '.blackbxdev-ai-usage-tracker.lock'
     with open(lock, 'xb', opener=lambda path, flags: os.open(path, flags | os.O_TEMPORARY)):
-        apply(programs / NAME, menu / (NAME + '.lnk'), version if mode == 'install' else None)
+        leftovers = apply(programs / NAME, menu / (NAME + '.lnk'), version if mode == 'install' else None)
+        return cleanup_status(programs, leftovers)
 
 
 if __name__ == '__main__':
     try:
-        main()
+        sys.exit(main())
     except (OSError, ValueError, KeyError):
         sys.exit(2)

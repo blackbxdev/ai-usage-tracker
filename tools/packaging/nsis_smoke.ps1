@@ -39,9 +39,16 @@ function Check-Desktop {
 
 function Invoke-Setup([string]$exe, [bool]$success) {
     $process = Start-Process -FilePath $exe -ArgumentList '/S' -Wait -PassThru
-    if (($process.ExitCode -eq 0) -ne $success) { throw "Unexpected setup exit $($process.ExitCode)" }
+    $expected = if ($success) { 0 } else { 2 }
+    if ($process.ExitCode -ne $expected) { throw "Unexpected setup exit $($process.ExitCode)" }
 }
 
+Invoke-Setup $setup $true
+Check-Desktop
+Invoke-Setup $remove $true
+foreach ($item in $key, $link, $root) {
+    if (Test-Path -LiteralPath $item) { throw 'Incomplete normal uninstall' }
+}
 Invoke-Setup $setup $true
 Check-Desktop
 Set-Content $keep 'unrelated'
@@ -50,6 +57,10 @@ try { Invoke-Setup $setup $false } finally { $lock.Dispose() }
 Check-Desktop
 Invoke-Setup $setup $true
 Check-Desktop
+Remove-Item -LiteralPath $link
+Invoke-Setup $setup $true
+Check-Desktop
+Remove-Item -LiteralPath $link
 Invoke-Setup $remove $true
 foreach ($item in $key, $link, $app, $remove) {
     if (Test-Path -LiteralPath $item) { throw 'Incomplete uninstall' }

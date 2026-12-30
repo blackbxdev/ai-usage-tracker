@@ -14,6 +14,11 @@ UninstPage instfiles
   ExecWait '"$PLUGINSDIR\nsis_apply.exe" ${mode} ${VERSION}' $0
   IfErrors failed
   StrCmp $0 0 done
+  StrCmp $0 3 0 failed
+    SetErrorLevel 3
+    DetailPrint "Completed with cleanup warnings. Check $LOCALAPPDATA\Programs for the cleanup report."
+    MessageBox MB_ICONEXCLAMATION "AI Usage Tracker ${mode} completed. Some backup files or folders remain. Close apps using them, then check $LOCALAPPDATA\Programs for the latest AI Usage Tracker-cleanup report. Remove only listed backups and empty folders. If no report was saved, leave the files in place and contact support." /SD IDOK
+    Goto done
   failed:
     SetErrorLevel 2
     MessageBox MB_ICONSTOP "Cannot ${mode} AI Usage Tracker. Close the app and check for conflicting or modified files." /SD IDOK

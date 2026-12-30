@@ -148,9 +148,117 @@ class SyntheticTransaction(unittest.TestCase):
         transaction.apply(self.root, self.link, VERSION)
         unrelated = self.root / '_internal/keep.txt'
         unrelated.write_bytes(b'keep')
-        transaction.apply(self.root, self.link, '3.0.0')
-        transaction.apply(self.root, self.link, None)
+        self.assertEqual(transaction.apply(self.root, self.link, '3.0.0'), [])
+        self.assertEqual(transaction.apply(self.root, self.link, None), [])
         self.assertEqual(unrelated.read_bytes(), b'keep')
         self.assertFalse(self.link.exists())
         self.assertFalse((self.root / transaction.APP).exists())
         self.assertIsNone(self.entry)
+
+    def test_deleted_shortcut_allows_upgrade_and_removal(self) -> None:
+        transaction.apply(self.root, self.link, VERSION)
+        self.link.unlink()
+        self.assertFalse(transaction.apply(self.root, self.link, '3.0.0'))
+        self.assertEqual(self.link.read_bytes(), b'shortcut')
+        self.assertTrue(self.entry and self.entry['DisplayVersion'] == '3.0.0')
+        self.link.unlink()
+        self.assertFalse(transaction.apply(self.root, self.link, None))
+        self.assertIsNone(self.entry)
+        self.assertFalse(self.root.exists())
+        self.assertFalse(self.link.exists())
+
+    def test_foreign_shortcut_and_redirected_menu_are_preserved(self) -> None:
+        transaction.apply(self.root, self.link, VERSION)
+        before = self.entry
+        self.link.write_bytes(b'foreign')
+        alias = temporary_alias(self.root.parent)
+        redirected = alias / self.link.name
+        redirected.write_bytes(b'shortcut')
+        for link in (self.link, redirected):
+            for version in ('3.0.0', None):
+                with self.assertRaises(OSError):
+                    transaction.apply(self.root, link, version)
+                self.assertEqual(self.entry, before)
+                self.assertEqual(self.link.read_bytes(), b'foreign')
+                self.assertEqual(redirected.read_bytes(), b'shortcut')
+
+    def test_registration_failure_restores_missing_link_state(self) -> None:
+        transaction.apply(self.root, self.link, VERSION)
+        self.link.unlink()
+        before = self.entry
+
+        def fail_once(values: dict[str, str] | None) -> None:
+            self.register(values)
+            if values != before:
+                raise PermissionError('registry locked')
+
+        for version in ('3.0.0', None):
+            with patch.object(transaction, 'register', fail_once), self.assertRaisesRegex(PermissionError, 'registry'):
+                transaction.apply(self.root, self.link, version)
+            self.assertEqual(self.entry, before)
+            self.assertFalse(self.link.exists())
+            self.assertEqual((self.root / transaction.APP).read_bytes(), b'original')
+            self.assertFalse(list(self.root.parent.glob('.aut-*')))
+
+    def check_cleanup(self, version: str | None, failure: str) -> None:
+        transaction.apply(self.root, self.link, VERSION)
+        keep = self.root / '_internal/keep.txt'
+        keep.write_bytes(b'keep')
+        app = self.root / transaction.APP
+        (self.payload / transaction.APP).write_bytes(b'new')
+        manifest = self.payload / transaction.MANIFEST
+        manifest.write_text(manifest.read_text().replace(
+            f'{transaction.digest(app)}\t{transaction.APP}',
+            f'{transaction.digest(self.payload / transaction.APP)}\t{transaction.APP}'))
+        backup = self.root.with_name('.aut-' + 'a' * 32)
+        blocked = {'shortcut': backup.with_suffix('.lnk'), 'file': backup / transaction.REMOVE,
+                   'directory': backup / '_internal'}[failure]
+        method = 'rmdir' if failure == 'directory' else 'unlink'
+        remove = getattr(Path, method)
+
+        def deny(path: Path, missing_ok: bool = False) -> None:
+            if path == blocked:
+                raise PermissionError('locked')
+            remove(path)
+
+        with patch.object(transaction, 'uuid4') as identifier, patch.object(Path, method, deny):
+            identifier.return_value.hex = 'a' * 32
+            leftovers = transaction.apply(self.root, self.link, version)
+        self.assertIn(blocked, leftovers)
+        self.assertEqual(transaction.cleanup_status(self.root.parent, leftovers), 3)
+        report, = self.root.parent.glob('AI Usage Tracker-cleanup-*.txt')
+        self.assertIn(str(blocked), report.read_text(encoding='utf-8').splitlines())
+        self.assertTrue(blocked.exists())
+        self.assertFalse((backup / transaction.APP).exists())
+        self.assertFalse((backup / '_internal/LICENSE').exists())
+        self.assertEqual(keep.read_bytes(), b'keep')
+        if version is None:
+            self.assertIsNone(self.entry)
+            self.assertFalse(app.exists())
+            self.assertFalse(self.link.exists())
+        else:
+            self.assertTrue(self.entry and self.entry['DisplayVersion'] == version)
+            self.assertEqual(app.read_bytes(), b'new')
+            self.assertEqual(self.link.read_bytes(), b'shortcut')
+
+    def test_upgrade_locked_shortcut(self) -> None:
+        self.check_cleanup('3.0.0', 'shortcut')
+
+    def test_warning_status_survives_unwritable_report(self) -> None:
+        self.assertEqual(transaction.cleanup_status(self.root, [self.link]), 3)
+        self.assertEqual(transaction.cleanup_status(self.root, []), 0)
+
+    def test_upgrade_locked_backup_file(self) -> None:
+        self.check_cleanup('3.0.0', 'file')
+
+    def test_upgrade_locked_backup_directory(self) -> None:
+        self.check_cleanup('3.0.0', 'directory')
+
+    def test_removal_locked_shortcut(self) -> None:
+        self.check_cleanup(None, 'shortcut')
+
+    def test_removal_locked_backup_file(self) -> None:
+        self.check_cleanup(None, 'file')
+
+    def test_removal_locked_backup_directory(self) -> None:
+        self.check_cleanup(None, 'directory')
