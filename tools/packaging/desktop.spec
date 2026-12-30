@@ -1,5 +1,5 @@
 import sys
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 from PyInstaller.utils.hooks import collect_data_files, collect_submodules
 
@@ -36,7 +36,11 @@ required.update(['PySide6.QtCore', 'PySide6.QtGui', 'PySide6.QtWidgets', 'tzdata
 collected = {name for name, _, kind in a.pure if kind.startswith('PYMODULE')}
 for dest, _, kind in a.binaries:
     if kind == 'EXTENSION':
-        path = Path(dest)
+        path = Path(dest) if mac else PureWindowsPath(dest)
+        # PyInstaller's pyimod04_pywin32 adds the relocated win32 directory to sys.path.
+        if not mac and path == PureWindowsPath('win32/win32cred.pyd'):
+            collected.add('win32cred')
+            continue
         collected.add('.'.join((*path.parts[:-1], path.name.partition('.')[0])))
 if required - collected:
     raise PreflightError(f'Missing frozen modules: {sorted(required - collected)}')

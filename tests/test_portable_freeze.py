@@ -75,6 +75,20 @@ class InputTests(unittest.TestCase):
                         with self.assertRaisesRegex(ValueError, missing.replace('/', '.')):
                             runpy.run_path(spec, init_globals=scope)
                         entries.append(entry)
+                if target == 'windows-x64':
+                    graph.binaries.remove(('win32cred.pyd', 'fixture', 'EXTENSION'))
+                    for dest, kind in [('other/win32cred.pyd', 'EXTENSION'),
+                                       ('win32/nested/win32cred.pyd', 'EXTENSION'),
+                                       ('win32/win32cred.pyd', 'BINARY'),
+                                       ('win32/win32cred.dll', 'EXTENSION')]:
+                        with self.subTest(dest=dest, kind=kind), patch.object(
+                                graph, 'binaries', [*graph.binaries, (dest, 'fixture', kind)]):
+                            with self.assertRaisesRegex(ValueError, 'win32cred'):
+                                runpy.run_path(spec, init_globals=scope)
+                    for dest in (r'win32\win32cred.pyd', 'win32/win32cred.pyd'):
+                        with self.subTest(dest=dest), patch.object(
+                                graph, 'binaries', [*graph.binaries, (dest, 'fixture', 'EXTENSION')]):
+                            runpy.run_path(spec, init_globals=scope)
 
 
 class FreezeTests(unittest.TestCase):
