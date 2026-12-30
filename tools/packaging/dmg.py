@@ -126,17 +126,32 @@ def build(target: str, tag: str, output: Path) -> Path:
     parent = output.parent.resolve(strict=True)
     if any(part.casefold() == 'applications' for part in parent.parts):
         raise PreflightError('Use a disposable output directory')
-    with tempfile.TemporaryDirectory(dir=parent) as tmp:
-        work = Path(tmp)
-        app = freeze.build(target, tag, work / 'freeze')
-        image = work / name
-        _package(image, app, ARCH[target])
-        output.mkdir(mode=0o700)
-        try:
-            image.rename(output / name)
-        except OSError:
-            output.rmdir()
-            raise
+    pending = Path(tempfile.mkdtemp(dir=parent, prefix='.dmg-'))
+    directory = pending.lstat()
+    staged = pending / name
+    verified = None
+    published = False
+    try:
+        with tempfile.TemporaryDirectory(dir=parent) as tmp:
+            work = Path(tmp)
+            app = freeze.build(target, tag, work / 'freeze')
+            image = work / name
+            _package(image, app, ARCH[target])
+            verified = image.lstat()
+            image.rename(staged)
+        if os.path.lexists(output):
+            raise FileExistsError(output)
+        if not os.path.samestat(directory, pending.lstat()) or not os.path.samestat(verified, staged.lstat()):
+            raise PreflightError('Staged disk image replaced during cleanup')
+        pending.rename(output)
+        published = True
+    finally:
+        if not published:
+            with suppress(OSError):
+                if os.path.samestat(directory, pending.lstat()):
+                    if verified is not None and staged.exists() and os.path.samestat(verified, staged.lstat()):
+                        staged.unlink()
+                    pending.rmdir()
     return output / name
 
 

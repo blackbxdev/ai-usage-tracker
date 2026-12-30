@@ -44,6 +44,84 @@ class DmgTests(unittest.TestCase):
             dmg.build(self.target, self.tag, self.output)
         self.assertFalse(self.output.exists())
 
+    @staticmethod
+    def _verified(image: Path, app: Path, arch: str) -> None:
+        image.write_bytes(b'verified')
+
+    def test_cleanup_failure_preserves_error_and_allows_retry(self) -> None:
+        failure = PermissionError('work cleanup')
+        cleanup = tempfile.TemporaryDirectory.cleanup
+
+        def fail_cleanup(work: tempfile.TemporaryDirectory) -> None:
+            cleanup(work)
+            raise failure
+
+        with patch.object(dmg, '_package', side_effect=self._verified):
+            with patch.object(tempfile.TemporaryDirectory, 'cleanup', fail_cleanup):
+                with self.assertRaises(PermissionError) as caught:
+                    dmg.build(self.target, self.tag, self.output)
+            self.assertIs(caught.exception, failure)
+            self.assertFalse(self.output.exists())
+            self.assertEqual(list(self.root.iterdir()), [])
+            result = dmg.build(self.target, self.tag, self.output)
+        self.assertEqual(result.read_bytes(), b'verified')
+
+    def test_final_rename_failure_leaves_no_output(self) -> None:
+        rename = Path.rename
+
+        def fail_publication(source: Path, destination: Path) -> Path:
+            if destination == self.output or destination.parent == self.output:
+                raise PermissionError('rename failed')
+            return rename(source, destination)
+
+        with patch.object(dmg, '_package', side_effect=self._verified), patch.object(Path, 'rename', fail_publication):
+            with self.assertRaisesRegex(PermissionError, 'rename failed'):
+                dmg.build(self.target, self.tag, self.output)
+        self.assertEqual(list(self.root.iterdir()), [])
+
+    def test_destination_created_during_cleanup_is_preserved(self) -> None:
+        cleanup = tempfile.TemporaryDirectory.cleanup
+
+        def competing_build(work: tempfile.TemporaryDirectory) -> None:
+            cleanup(work)
+            self.output.mkdir()
+            (self.output / 'other').write_bytes(b'unrelated')
+
+        with patch.object(dmg, '_package', side_effect=self._verified):
+            with patch.object(tempfile.TemporaryDirectory, 'cleanup', competing_build), self.assertRaises(FileExistsError):
+                dmg.build(self.target, self.tag, self.output)
+        self.assertEqual((self.output / 'other').read_bytes(), b'unrelated')
+
+    def test_replacement_survives_failed_cleanup(self) -> None:
+        cleanup = tempfile.TemporaryDirectory.cleanup
+
+        def replace_image(work: tempfile.TemporaryDirectory) -> None:
+            cleanup(work)
+            image, = self.root.glob('*/*.dmg')
+            replacement = self.root / 'other'
+            replacement.write_bytes(b'unrelated')
+            replacement.replace(image)
+            raise PermissionError('work cleanup')
+
+        with patch.object(dmg, '_package', side_effect=self._verified):
+            with patch.object(tempfile.TemporaryDirectory, 'cleanup', replace_image):
+                with self.assertRaisesRegex(PermissionError, 'work cleanup'):
+                    dmg.build(self.target, self.tag, self.output)
+        self.assertFalse(self.output.exists())
+        preserved, = self.root.glob('*/*.dmg')
+        self.assertEqual(preserved.read_bytes(), b'unrelated')
+
+    def test_existing_file_and_dangling_link_preserved(self) -> None:
+        self.output.write_bytes(b'original')
+        link = self.root / 'link'
+        link.symlink_to('missing')
+        for path in (self.output, link):
+            with self.assertRaises(FileExistsError):
+                dmg.build(self.target, self.tag, path)
+        self.assertEqual(self.output.read_bytes(), b'original')
+        self.assertEqual(link.readlink(), Path('missing'))
+        self.freeze.assert_not_called()
+
     def test_failed_verification_discards_partial_image(self) -> None:
         def fail(image: Path, app: Path, arch: str) -> None:
             image.write_bytes(b'partial')
