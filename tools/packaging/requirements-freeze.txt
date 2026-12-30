@@ -1,0 +1,3 @@
+# Build environment only, on native Windows or macOS.
+-r ../ci/desktop.txt
+PyInstaller==6.19.0
