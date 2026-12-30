@@ -5,10 +5,10 @@ if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:GITHUB_EVENT_NAME -ne '
 $version = python -B -c 'from ai_usage_tracker.version import VERSION; print(VERSION)'
 if ($LASTEXITCODE) { throw 'Cannot read source version' }
 $output = Join-Path $env:RUNNER_TEMP 'NSIS build'
-python -IB tools/packaging/nsis.py "v$version" $output
+python -IB tools/packaging/nsis.py "v$version" $output | Out-Null
 if ($LASTEXITCODE) { throw 'Installer build failed' }
 $setup = Join-Path $output "ai-usage-tracker-v$version-windows-x64.exe"
-$source = Join-Path $output 'freeze/dist/AI Usage Tracker'
+if (!$env:DESKTOP_INVENTORY) { throw 'Missing desktop inventory' }
 $root = Join-Path $env:LOCALAPPDATA 'Programs/AI Usage Tracker'
 $link = Join-Path ([Environment]::GetFolderPath('Programs')) 'AI Usage Tracker.lnk'
 $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\blackbxdev.AIUsageTracker'
@@ -22,19 +22,17 @@ foreach ($item in $root, $key, $link, $state) {
 New-Item -ItemType Directory -Path $state | Out-Null
 Set-Content "$state/config.json" '{"synthetic":true}'
 
-function Check-Desktop {
+function Check-Desktop([switch]$WithKeep) {
     $entry = Get-ItemProperty -LiteralPath $key
     if ($entry.DisplayVersion -ne $version -or $entry.UninstallString -ne "`"$remove`"" -or
         $entry.InstallLocation -ne $root -or !(Test-Path $remove) -or !(Test-Path $link)) { throw 'Bad registration' }
     $shell = New-Object -ComObject WScript.Shell
     if ($shell.CreateShortcut($link).TargetPath -ne $app) { throw 'Wrong shortcut target' }
-    foreach ($file in Get-ChildItem -LiteralPath $source -File -Recurse -Force) {
-        $relative = [IO.Path]::GetRelativePath($source, $file.FullName)
-        $installed = Join-Path $root $relative
-        if ((Get-FileHash -LiteralPath $installed).Hash -ne (Get-FileHash -LiteralPath $file.FullName).Hash) {
-            throw "Payload mismatch: $relative"
-        }
-    }
+    $options = @()
+    if ($WithKeep) { $options += '--keep' }
+    python -IB tools/packaging/installed.py $root "v$version" @options
+    if ($LASTEXITCODE) { throw 'Installed validation failed' }
+    if ((Get-FileHash -LiteralPath $remove).Hash -ne $entry.Uninstaller) { throw 'Bad uninstaller digest' }
 }
 
 function Invoke-Setup([string]$exe, [bool]$success) {
@@ -51,15 +49,15 @@ foreach ($item in $key, $link, $root) {
 }
 Invoke-Setup $setup $true
 Check-Desktop
-Set-Content $keep 'unrelated'
+Set-Content -LiteralPath $keep -NoNewline -Encoding ascii -Value 'unrelated'
 $lock = [IO.File]::Open($app, 'Open', 'Read', 'None')
 try { Invoke-Setup $setup $false } finally { $lock.Dispose() }
-Check-Desktop
+Check-Desktop -WithKeep
 Invoke-Setup $setup $true
-Check-Desktop
+Check-Desktop -WithKeep
 Remove-Item -LiteralPath $link
 Invoke-Setup $setup $true
-Check-Desktop
+Check-Desktop -WithKeep
 Remove-Item -LiteralPath $link
 Invoke-Setup $remove $true
 foreach ($item in $key, $link, $app, $remove) {

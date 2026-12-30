@@ -120,7 +120,8 @@ class InventoryTests(unittest.TestCase):
         tag = 'v' + dmg.VERSION
         self.enterContext(patch.object(freeze, 'native_target', return_value=target))
         self.enterContext(patch.object(freeze, 'build', return_value=self.app))
-        self.enterContext(patch.object(dmg, '_package', side_effect=lambda image, app, arch: image.write_bytes(b'dmg')))
+        package = self.enterContext(patch.object(
+            dmg, '_package', side_effect=lambda image, app, arch: image.write_bytes(b'dmg')))
         outputs = [self.report, self.base / 'REVIEW.JSON', self.app / '..' / 'review.json']
         if os.name != 'nt':
             alias = self.base / 'alias'
@@ -135,7 +136,16 @@ class InventoryTests(unittest.TestCase):
 
         corrected = self.base / 'inventory.json'
         os.environ['DESKTOP_INVENTORY'] = str(corrected)
-        image = dmg.build(target, tag, self.report)
+
+        def detached(copy: Path, platform: str, version: str) -> None:
+            staged = package.call_args.args[0]
+            self.assertEqual(staged.read_bytes(), b'dmg')
+            self.assertEqual((copy, platform, version), (staged.parent / dmg.APP, target, tag))
+            self.assertFalse(self.report.exists())
+
+        with patch.object(dmg.installed, 'verify', side_effect=detached) as verify:
+            image = dmg.build(target, tag, self.report)
+        verify.assert_called_once()
         self.assertEqual(image.read_bytes(), b'dmg')
         self.assertEqual(json.loads(corrected.read_bytes())['target'], target)
         self.assertEqual(set(self.base.iterdir()), before | {self.report, corrected})
