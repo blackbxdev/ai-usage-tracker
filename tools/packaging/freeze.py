@@ -100,7 +100,10 @@ def verify(product: Path, mac: bool) -> None:
             raise PreflightError('Invalid menu bar bundle metadata')
 
 
-def build(target: str, tag: str, output: Path, *, smoke: bool = False, freezer_inputs: bool = False) -> Path:
+def build(target: str, tag: str, output: Path, *, smoke: bool = False, freezer_inputs: bool = False,
+          macos_qt_inputs: bool = False) -> Path:
+    if macos_qt_inputs and (smoke or target not in ('macos-arm64', 'macos-x64')):
+        raise PreflightError('Qt input evidence requires a normal macOS build')
     if smoke and freezer_inputs:
         raise PreflightError('Freezer inputs require a normal desktop build')
     checked_target(target, tag)
@@ -114,7 +117,8 @@ def build(target: str, tag: str, output: Path, *, smoke: bool = False, freezer_i
     dist = output.resolve() / 'dist'
     subprocess.run([sys.executable, '-IB', '-m', 'PyInstaller', '--distpath', str(dist),
                     '--workpath', str(output.resolve() / 'work'), str(spec), '--', target, tag,
-                    *(['--smoke'] if smoke else []), *(['--freezer-inputs'] if freezer_inputs else [])],
+                    *(['--smoke'] if smoke else []), *(['--freezer-inputs'] if freezer_inputs else []),
+                    *(['--macos-qt-inputs'] if macos_qt_inputs else [])],
                    cwd=ROOT, check=True, stdin=subprocess.DEVNULL)
     mac = target.startswith('macos-')
     product = dist / (NAME + '.app' if mac else NAME)

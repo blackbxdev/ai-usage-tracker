@@ -157,6 +157,11 @@ def build(target: str, tag: str, output: Path) -> Path:
     if any(part.casefold() == 'applications' for part in parent.parts):
         raise PreflightError('Use a disposable output directory')
     destination = os.getenv('DESKTOP_INVENTORY')
+    qt_inputs = os.getenv('DESKTOP_MACOS_QT_INPUTS') == '1'
+    if qt_inputs:
+        from tools.packaging.macos_qt_inputs import REPORT
+        if not destination or (parent.samefile(Path(destination).parent) and output.name.casefold() == REPORT):
+            raise PreflightError('Expected separate Qt input evidence directory')
     if destination is not None:
         report = Path(destination)
         if (os.getenv(freezer_input_evidence.FLAG) == '1' and parent.samefile(report.parent)
@@ -176,7 +181,11 @@ def build(target: str, tag: str, output: Path) -> Path:
     try:
         with tempfile.TemporaryDirectory(dir=parent) as tmp:
             work = Path(tmp)
-            app = freezer_input_evidence.build(target, tag, work / 'freeze')
+            if qt_inputs:
+                app = freeze.build(target, tag, work / 'freeze', macos_qt_inputs=True,
+                                   freezer_inputs=os.getenv(freezer_input_evidence.FLAG) == '1')
+            else:
+                app = freezer_input_evidence.build(target, tag, work / 'freeze')
             capture(app, target, tag)
             base_library_evidence.record(app, target, tag)
             freezer_input_evidence.record(app, target, tag)

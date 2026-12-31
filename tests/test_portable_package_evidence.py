@@ -102,7 +102,7 @@ class PackageEvidenceTests(unittest.TestCase):
             self.assertEqual(self.output.read_bytes(), b'existing')
             installer.unlink()
 
-    def test_workflows_upload_only_four_reports_after_checks(self) -> None:
+    def test_workflows_upload_only_expected_reports_after_checks(self) -> None:
         for job, check, target in [('windows-nsis', 'nsis_smoke.ps1', 'windows-x64'),
                                    ('macos-dmg', 'dmg.py', '${{ matrix.target }}')]:
             text = Path(f'.github/workflows/{job}.yml').read_text(encoding='utf-8')
@@ -124,8 +124,14 @@ class PackageEvidenceTests(unittest.TestCase):
             self.assertIn("          DESKTOP_BASE_LIBRARY_EVIDENCE: '1'", env)
             self.assertIn("          DESKTOP_FREEZER_INPUT_EVIDENCE: '1'", env)
             self.assertEqual(text.count('DESKTOP_FREEZER_INPUT_EVIDENCE'), 1)
-            self.assertEqual(text.count('actions/upload-artifact'), 4)
-            for report in ('inventory', 'package-evidence', 'base-library-evidence', 'freezer-input-evidence'):
+            reports = ['inventory', 'package-evidence', 'base-library-evidence', 'freezer-input-evidence']
+            if job == 'macos-dmg':
+                self.assertIn("          DESKTOP_MACOS_QT_INPUTS: '1'", env)
+                reports.append('macos-qt-inputs')
+            else:
+                self.assertNotIn('DESKTOP_MACOS_QT_INPUTS', text)
+            self.assertEqual(text.count('actions/upload-artifact'), len(reports))
+            for report in reports:
                 self.assertIn('      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02\n'
                               '        with:\n          name: ' + report + '-' + target + '-${{ github.run_attempt }}\n'
                               '          path: ${{ runner.temp }}/' + report + '.json\n'
