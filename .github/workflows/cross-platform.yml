@@ -9,26 +9,33 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   linux-offline:
     uses: ./.github/workflows/offline.yml
 
   portable:
-    name: Portable / ${{ matrix.os }} / ${{ matrix.arch }}
+    name: Portable / ${{ matrix.os }} / ${{ matrix.os == 'macos-15' && 'arm64' || 'x64' }}
+    env:
+      ARCH: ${{ matrix.os == 'macos-15' && 'arm64' || 'x64' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: ubuntu-24.04
-            arch: x64
-          - os: windows-2025
-            arch: x64
+        os:
+          - ubuntu-24.04
+          - windows-2025
+          - macos-15
+          - macos-15-intel
+        event:
+          - ${{ github.event_name }}
+        exclude:
           - os: macos-15
-            arch: arm64
-          - os: macos-15-intel
-            arch: x64
+            event: pull_request
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -36,5 +43,5 @@ jobs:
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: '3.12'
-          architecture: ${{ matrix.arch }}
-      - run: python -IB tools/ci/portable.py ${{ matrix.arch }}
+          architecture: ${{ env.ARCH }}
+      - run: python -IB tools/ci/portable.py ${{ env.ARCH }}

@@ -7,11 +7,15 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   dmg:
     name: Build and verify DMG / ${{ matrix.target }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: ${{ matrix.arch == 'arm64' && 75 || 20 }}
     strategy:
       fail-fast: false
       matrix:
@@ -26,12 +30,48 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: '3.12'
           architecture: ${{ matrix.arch }}
+      - name: Portable regression / arm64
+        if: matrix.arch == 'arm64'
+        timeout-minutes: 10
+        run: |
+          set -eu
+          HOME=$(mktemp -d "$RUNNER_TEMP/portable.XXXXXXXX")
+          export HOME TMPDIR="$HOME" CLAUDE_CONFIG_DIR="$HOME/.claude"
+          python -IB tools/ci/portable.py arm64
+      - name: Desktop smoke / arm64
+        if: matrix.arch == 'arm64'
+        timeout-minutes: 10
+        env:
+          PUSH_BEFORE: ${{ github.event.before }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -eu
+          HOME=$(mktemp -d "$RUNNER_TEMP/desktop.XXXXXXXX")
+          export HOME TMPDIR="$HOME/tmp" CLAUDE_CONFIG_DIR="$HOME/.claude" PYINSTALLER_CONFIG_DIR="$HOME/pyinstaller"
+          mkdir -m 700 "$TMPDIR"
+          python -I -m venv "$HOME/venv"
+          "$HOME/venv/bin/python" -I -m pip install --only-binary=:all: --no-input -r tools/ci/desktop.txt
+          "$HOME/venv/bin/python" -IB tools/ci/desktop.py arm64
+      - name: Freeze and launch / macos-arm64
+        if: matrix.arch == 'arm64'
+        timeout-minutes: 20
+        run: |
+          set -eu
+          HOME=$(mktemp -d "$RUNNER_TEMP/freeze.XXXXXXXX")
+          export HOME TMPDIR="$HOME/tmp" CLAUDE_CONFIG_DIR="$HOME/.claude" PYINSTALLER_CONFIG_DIR="$HOME/pyinstaller"
+          mkdir -m 700 "$TMPDIR"
+          python -I -m venv "$HOME/venv"
+          "$HOME/venv/bin/python" -I -m pip install --only-binary=:all: --no-input -r tools/packaging/requirements-freeze.txt
+          "$HOME/venv/bin/python" -IB tools/packaging/smoke.py macos-arm64
       - run: 'python -I -m pip install --only-binary=:all: --no-input -r tools/packaging/requirements-freeze.txt --report "$RUNNER_TEMP/pip-report.json"'
+        timeout-minutes: 10
       - name: Freeze, verify read-only mount and compare disposable copy
+        timeout-minutes: 20
         env:
           DESKTOP_INVENTORY: ${{ runner.temp }}/inventory.json
           DESKTOP_BASE_LIBRARY_EVIDENCE: '1'
