@@ -19,7 +19,7 @@ jobs:
         with:
           python-version: '3.12'
           architecture: x64
-      - run: 'python -I -m pip install --only-binary=:all: --no-input -r tools/packaging/requirements-freeze.txt'
+      - run: 'python -I -m pip install --only-binary=:all: --no-input -r tools/packaging/requirements-freeze.txt --report "$env:RUNNER_TEMP/pip-report.json"'
       - run: choco install nsis --version=3.11 --yes --no-progress --allow-downgrade
       - run: python -IB tools/ci/portable.py x64
       - name: Build and exercise installer on disposable runner
@@ -32,6 +32,13 @@ jobs:
       - name: Record final installer and inventory hashes
         shell: pwsh
         run: python -IB tools/packaging/package_evidence.py windows-x64 "$env:RUNNER_TEMP/NSIS build" "$env:RUNNER_TEMP"
+      - run: python -IB tools/packaging/wheel_evidence.py windows-x64
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: wheel-evidence-windows-x64-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/wheel-evidence.json
+          retention-days: 3
+          if-no-files-found: error
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: inventory-windows-x64-${{ github.run_attempt }}
