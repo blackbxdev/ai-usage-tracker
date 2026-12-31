@@ -1,8 +1,10 @@
 """Freeze the native desktop into a new output directory (never an installer)."""
 
 import argparse
+import hashlib
 import platform
 import plistlib
+import stat
 import subprocess
 import sys
 import sysconfig
@@ -22,6 +24,9 @@ IDENTIFIER: Final = 'com.blackbxdev.ai-usage-tracker'
 DATA: Final = ('LICENSE', 'NOTICE', 'assets/ai-usage-tracker.png', 'assets/providers/balance.png',
                'assets/providers/quota.png', 'assets/providers/claude.png')
 TOOLS: Final = ROOT / 'tools/packaging'
+# Windows inventory, run 53026581216 attempt 1. Review llvmpipe.txt on drift.
+RENDERER_SIZE: Final = 20_639_544
+RENDERER_SHA256: Final = 'd05c658cfb998ba62b0b09fe1609ba8d05fc068134c65371913d729b3e691944'
 
 
 def native_target() -> str:
@@ -69,7 +74,23 @@ def dependencies() -> None:
         raise PreflightError(f'Missing pins: {sorted(required - packages)}')
 
 
-def verify(product: Path, mac: bool) -> None:
+def verify_renderer(product: Path) -> None:
+    """Bind the Windows notice to the reviewed frozen fallback DLL."""
+    dll = product / '_internal/PySide6/opengl32sw.dll'
+    try:
+        if dll.parent.is_junction() or not stat.S_ISDIR(dll.parent.lstat().st_mode):
+            raise PreflightError(f'Invalid renderer directory: {dll.parent}')
+        info = dll.lstat()
+        if not stat.S_ISREG(info.st_mode) or info.st_size != RENDERER_SIZE:
+            raise PreflightError(f'Invalid renderer: {dll}')
+        with dll.open('rb') as stream:
+            if hashlib.file_digest(stream, 'sha256').hexdigest() != RENDERER_SHA256:
+                raise PreflightError(f'Changed renderer: {dll}')
+    except OSError as exc:
+        raise PreflightError(f'Cannot check renderer: {dll}') from exc
+
+
+def verify(product: Path, mac: bool, *, smoke: bool = False) -> None:
     base = product / 'Contents' if mac else product
     libs = base / 'Frameworks' if mac else base / '_internal'
     data = base / 'Resources' if mac else libs
@@ -83,6 +104,8 @@ def verify(product: Path, mac: bool) -> None:
             raise PreflightError(f'Missing output: {path}')
     if issue := notices.problem(product, mac, frozen=True):
         raise PreflightError(issue)
+    if not mac and not smoke:
+        verify_renderer(product)
     plugin = libs / ('PySide6/Qt/plugins/platforms/libqcocoa.dylib' if mac else
                      'PySide6/plugins/platforms/qwindows.dll')
     if not present(plugin):
@@ -118,7 +141,7 @@ def build(target: str, tag: str, output: Path, *, smoke: bool = False, freezer_i
                    cwd=ROOT, check=True, stdin=subprocess.DEVNULL)
     mac = target.startswith('macos-')
     product = dist / (NAME + '.app' if mac else NAME)
-    verify(product, mac)
+    verify(product, mac, smoke=smoke)
     return product
 
 

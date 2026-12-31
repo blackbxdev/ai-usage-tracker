@@ -1,3 +1,4 @@
+import hashlib
 import plistlib
 import runpy
 import subprocess
@@ -12,6 +13,40 @@ from tools.packaging import freeze, notices
 
 TAG = 'v' + VERSION
 NAME = 'AI Usage Tracker'
+
+
+class RendererTests(unittest.TestCase):
+    def test_windows_notice(self) -> None:
+        name = notices.DIRECTORY / 'llvmpipe.txt'
+        self.assertIn(name, notices.files(False))
+        self.assertNotIn(name, notices.files(True))
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        data = root / '_internal'
+        (data / notices.DIRECTORY).mkdir(parents=True)
+        for item in notices.files(False):
+            text = (freeze.ROOT / item).read_text(encoding='utf-8')
+            (data / item).write_text(text, encoding='utf-8', newline='\r\n')
+        self.assertIsNone(notices.problem(root, False, frozen=True))
+        (data / name).write_bytes(b'changed')
+        self.assertIn(name.name, notices.problem(root, False, frozen=True) or '')
+        (data / name).unlink()
+        self.assertIn(name.name, notices.problem(root, False, frozen=True) or '')
+
+    def test_renderer_drift(self) -> None:
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        dll = root / '_internal/PySide6/opengl32sw.dll'
+        dll.parent.mkdir(parents=True)
+        with patch.object(freeze, 'RENDERER_SIZE', 3), patch.object(
+                freeze, 'RENDERER_SHA256', hashlib.sha256(b'abc').hexdigest()):
+            dll.write_bytes(b'abc')
+            freeze.verify_renderer(root)
+            for content in (b'abd', b'ab', None):
+                if content is None:
+                    dll.rename(root / dll.name)
+                else:
+                    dll.write_bytes(content)
+                with self.subTest(content=content), self.assertRaisesRegex(ValueError, dll.name):
+                    freeze.verify_renderer(root)
 
 
 class InputTests(unittest.TestCase):
@@ -164,6 +199,8 @@ class FreezeTests(unittest.TestCase):
                 def populate(*args, **kwargs) -> None:
                     files = [base / 'MacOS' / NAME if mac else base / (NAME + '.exe'),
                              data / 'tzdata/zoneinfo/UTC', location]
+                    if not mac:
+                        files.append(libs / 'PySide6/opengl32sw.dll')
                     for part in ('Core', 'Gui', 'Widgets'):
                         files.append(libs / (f'Qt{part}.framework/Versions/A/Qt{part}' if mac
                                              else f'PySide6/Qt6{part}.dll'))
@@ -178,7 +215,16 @@ class FreezeTests(unittest.TestCase):
                             'CFBundleIdentifier': freeze.IDENTIFIER, 'CFBundleExecutable': NAME}))
 
                 self.run_freezer.side_effect = populate
+                self.enterContext(patch.object(freeze, 'RENDERER_SIZE', len(b'fixture')))
+                self.enterContext(patch.object(freeze, 'RENDERER_SHA256', hashlib.sha256(b'fixture').hexdigest()))
                 self.assertEqual(freeze.build(target, TAG, output), product)
+                if not mac:
+                    dll = libs / 'PySide6/opengl32sw.dll'
+                    dll.unlink()
+                    with self.assertRaisesRegex(ValueError, 'opengl32sw'):
+                        freeze.verify(product, mac)
+                    freeze.verify(product, mac, smoke=True)
+                    dll.write_bytes(b'fixture')
                 cmd = self.run_freezer.call_args.args[0]
                 self.assertIn('PyInstaller', cmd)
                 self.assertIn(target, cmd)

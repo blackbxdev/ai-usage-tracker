@@ -43,6 +43,10 @@ https://raw.githubusercontent.com/python/tzdata/2025.3/LICENSE
 Apache-2.0.txt
 https://raw.githubusercontent.com/python/tzdata/2025.3/licenses/LICENSE_APACHE
 
+Windows x64 only: Mesa llvmpipe (PySide6/opengl32sw.dll)
+llvmpipe.txt (MIT License and Boost Software License 1.0)
+https://doc.qt.io/qt-6.10/qt-attribution-llvmpipe.html
+
 Windows x64 only: pywin32 build 311, default terms and exceptions
 pywin32.txt
 https://raw.githubusercontent.com/mhammond/pywin32/b311/Pythonwin/License.txt
