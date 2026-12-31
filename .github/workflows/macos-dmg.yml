@@ -40,9 +40,16 @@ jobs:
           export TMPDIR="$HOME/tmp" CLAUDE_CONFIG_DIR="$HOME/.claude"
           mkdir -m 700 "$TMPDIR"
           python -IB tools/packaging/dmg.py "${{ matrix.target }}" "$HOME/output"
+          python -IB tools/packaging/package_evidence.py "${{ matrix.target }}" "$HOME/output" "$RUNNER_TEMP"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: inventory-${{ matrix.target }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/inventory.json
+          retention-days: 3
+          if-no-files-found: error
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: package-evidence-${{ matrix.target }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/package-evidence.json
           retention-days: 3
           if-no-files-found: error

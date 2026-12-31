@@ -28,9 +28,18 @@ jobs:
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
           DESKTOP_INVENTORY: ${{ runner.temp }}/inventory.json
         run: ./tools/packaging/nsis_smoke.ps1
+      - name: Record final installer and inventory hashes
+        shell: pwsh
+        run: python -IB tools/packaging/package_evidence.py windows-x64 "$env:RUNNER_TEMP/NSIS build" "$env:RUNNER_TEMP"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: inventory-windows-x64-${{ github.run_attempt }}
           path: ${{ runner.temp }}/inventory.json
+          retention-days: 3
+          if-no-files-found: error
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: package-evidence-windows-x64-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/package-evidence.json
           retention-days: 3
           if-no-files-found: error
