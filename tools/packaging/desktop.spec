@@ -65,9 +65,16 @@ if qt_inputs:
     qt_report = macos_qt_inputs.capture(target, tag, a.binaries)
 folder = COLLECT(exe, a.binaries, a.datas, upx=False, name=NAME)
 if mac:
-    app = BUNDLE(folder, name=NAME + '.app', bundle_identifier=IDENTIFIER,
-                 version=tag[1:].partition('-')[0], info_plist={'LSUIElement': True})
+    from contextlib import nullcontext
+    if qt_inputs:
+        from PyInstaller.building import osx
+        from tools.packaging import macos_qt_bundle
+        trace = macos_qt_bundle.Trace(qt_report, Path(DISTPATH) / (NAME + '.app'))
+    with trace.observe(osx) if qt_inputs else nullcontext():
+        app = BUNDLE(folder, name=NAME + '.app', bundle_identifier=IDENTIFIER,
+                     version=tag[1:].partition('-')[0], info_plist={'LSUIElement': True})
 if options == ['--freezer-inputs']:
     freezer_inputs.publish(Path(workpath), Path(DISTPATH), report)
 if qt_inputs:
     qt_report.publish(Path(DISTPATH))
+    trace.publish()

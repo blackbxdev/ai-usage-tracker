@@ -159,8 +159,9 @@ def build(target: str, tag: str, output: Path) -> Path:
     destination = os.getenv('DESKTOP_INVENTORY')
     qt_inputs = os.getenv('DESKTOP_MACOS_QT_INPUTS') == '1'
     if qt_inputs:
-        from tools.packaging.macos_qt_inputs import REPORT
-        if not destination or (parent.samefile(Path(destination).parent) and output.name.casefold() == REPORT):
+        from tools.packaging.macos_qt_inputs import BUNDLE_REPORT, REPORT
+        if not destination or (parent.samefile(Path(destination).parent)
+                               and output.name.casefold() in (REPORT, BUNDLE_REPORT)):
             raise PreflightError('Expected separate Qt input evidence directory')
     if destination is not None:
         report = Path(destination)
@@ -187,6 +188,9 @@ def build(target: str, tag: str, output: Path) -> Path:
             else:
                 app = freezer_input_evidence.build(target, tag, work / 'freeze')
             capture(app, target, tag)
+            if qt_inputs:
+                from tools.packaging import macos_qt_bundle
+                macos_qt_bundle.verify(app, target, tag)
             base_library_evidence.record(app, target, tag)
             freezer_input_evidence.record(app, target, tag)
             image = work / name
