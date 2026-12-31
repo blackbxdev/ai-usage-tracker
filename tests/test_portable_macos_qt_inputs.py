@@ -7,7 +7,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from tools.packaging import freeze, macos_qt_inputs as qt
 from tools.packaging.preflight import PreflightError
@@ -86,6 +86,20 @@ class QtInputs(unittest.TestCase):
         with self.assertRaises(PreflightError):
             report.publish(self.dist)
         self.assertFalse((self.root / qt.REPORT).exists())
+
+    def test_windows_path_creation_time_differs_from_handle_change_time(self) -> None:
+        info = self.source.lstat()
+        path = Mock(st_mode=info.st_mode, st_nlink=1, st_size=info.st_size,
+                    st_dev=1, st_ino=2, st_mtime_ns=3, st_birthtime_ns=4, st_ctime_ns=4)
+        handle = Mock(st_mode=info.st_mode, st_nlink=1, st_size=info.st_size,
+                      st_dev=1, st_ino=2, st_mtime_ns=3, st_birthtime_ns=4, st_ctime_ns=5)
+        with patch.object(sys, 'platform', 'win32'):
+            self.assertEqual(qt._stamp(path), qt._stamp(handle))
+            for field in ('st_dev', 'st_ino', 'st_size', 'st_mtime_ns', 'st_birthtime_ns'):
+                with self.subTest(field=field), patch.object(handle, field, 99):
+                    self.assertNotEqual(qt._stamp(path), qt._stamp(handle))
+        with patch.object(sys, 'platform', 'darwin'):
+            self.assertNotEqual(qt._stamp(path), qt._stamp(handle))
 
     def test_link_or_nonregular_source(self) -> None:
         other = self.root / 'other'

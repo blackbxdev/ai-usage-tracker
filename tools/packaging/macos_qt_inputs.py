@@ -66,7 +66,9 @@ def _architectures(data: bytes) -> list[str]:
 def _stamp(info: os.stat_result) -> tuple[int, ...]:
     if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or not 0 < info.st_size <= 256 << 20:
         raise PreflightError('Expected a regular native input')
-    return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
+    # Windows CPython 3.12 reports creation time for lstat ctime but change time for fstat ctime.
+    timestamp = info.st_birthtime_ns if sys.platform == 'win32' else info.st_ctime_ns
+    return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, timestamp
 
 
 def _snapshot(path: Path) -> tuple[int, ...]:
@@ -182,10 +184,13 @@ def capture(target: str, tag: str, binaries: list[Row]) -> Report:
             dest, kind = inputs[path]
             record = records[path]
             with path.open('rb') as stream:
-                if _stamp(os.fstat(stream.fileno())) != before:
+                opened = os.fstat(stream.fileno())
+                if _stamp(opened) != before:
                     raise PreflightError('Replaced Qt input')
                 data = stream.read(before[2] + 1)
-                if _stamp(os.fstat(stream.fileno())) != before or _snapshot(path) != before:
+                finished = os.fstat(stream.fileno())
+                if (_stamp(finished) != before or finished.st_ctime_ns != opened.st_ctime_ns
+                        or _snapshot(path) != before):
                     raise PreflightError('Unstable Qt input')
             digest = hashlib.sha256(data)
             encoded = base64.urlsafe_b64encode(digest.digest()).decode().rstrip('=')
