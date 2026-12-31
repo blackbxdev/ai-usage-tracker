@@ -66,7 +66,8 @@ class WindowsInstaller(unittest.TestCase):
     def test_failed_compiler_does_not_publish_partial_artifact(self) -> None:
         output = temporary_alias(self.root) / 'new output'
 
-        def frozen(product: Path, mac: bool) -> None:
+        def frozen(product: Path, mac: bool, *, smoke: bool) -> None:
+            self.assertFalse(smoke)
             self.assertEqual(product, output.resolve(strict=True) / 'freeze/dist' / nsis.freeze.NAME)
             self.assertFalse(mac)
             product.mkdir(parents=True)
