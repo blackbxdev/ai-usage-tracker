@@ -1,6 +1,10 @@
+param([switch]$DisposablePilot)
+
 $ErrorActionPreference = 'Stop'
-if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:GITHUB_EVENT_NAME -ne 'pull_request' -or !$IsWindows) {
-    throw 'Requires a disposable Windows PR runner'
+if (!$DisposablePilot -or !$IsWindows -or $env:GITHUB_ACTIONS -cne 'true' -or
+    $env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or $env:GITHUB_EVENT_NAME -cne 'pull_request' -or
+    $env:RUNNER_OS -cne 'Windows' -or $env:RUNNER_ARCH -cne 'X64') {
+    throw 'Requires explicit opt-in on a disposable GitHub-hosted Windows x64 PR runner'
 }
 $version = python -B -c 'from ai_usage_tracker.version import VERSION; print(VERSION)'
 if ($LASTEXITCODE) { throw 'Cannot read source version' }
@@ -43,6 +47,19 @@ function Invoke-Setup([string]$exe, [bool]$success) {
 
 Invoke-Setup $setup $true
 Check-Desktop
+$uninstallerHash = (Get-FileHash -LiteralPath $remove).Hash
+$pilot = @'
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path.cwd()))
+from tools.packaging import windows_installed_launch
+windows_installed_launch.launch(Path(sys.argv[1]), sys.argv[2], disposable=True)
+'@
+python -IB -c $pilot $root "v$version"
+if ($LASTEXITCODE) { throw 'Installed Windows launch failed' }
+Check-Desktop
+if ((Get-FileHash -LiteralPath $remove).Hash -ne $uninstallerHash) { throw 'Uninstaller changed during launch' }
+Write-Host 'WINDOWS_INSTALLED_PILOT_OK: responsive Welcome, WM_QUIT requested, exit 0, postcheck passed'
 Invoke-Setup $remove $true
 foreach ($item in $key, $link, $root) {
     if (Test-Path -LiteralPath $item) { throw 'Incomplete normal uninstall' }
