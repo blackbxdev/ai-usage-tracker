@@ -30,7 +30,7 @@ jobs:
         with:
           python-version: '3.12'
           architecture: ${{ matrix.arch }}
-      - run: 'python -I -m pip install --only-binary=:all: --no-input -r tools/packaging/requirements-freeze.txt'
+      - run: 'python -I -m pip install --only-binary=:all: --no-input -r tools/packaging/requirements-freeze.txt --report "$RUNNER_TEMP/pip-report.json"'
       - name: Freeze, verify read-only mount and compare disposable copy
         env:
           DESKTOP_INVENTORY: ${{ runner.temp }}/inventory.json
@@ -43,6 +43,13 @@ jobs:
           mkdir -m 700 "$TMPDIR"
           python -IB tools/packaging/dmg.py "${{ matrix.target }}" "$HOME/output"
           python -IB tools/packaging/package_evidence.py "${{ matrix.target }}" "$HOME/output" "$RUNNER_TEMP"
+      - run: python -IB tools/packaging/wheel_evidence.py "${{ matrix.target }}"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: wheel-evidence-${{ matrix.target }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/wheel-evidence.json
+          retention-days: 3
+          if-no-files-found: error
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: inventory-${{ matrix.target }}-${{ github.run_attempt }}

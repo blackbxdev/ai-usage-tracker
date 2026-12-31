@@ -112,6 +112,12 @@ class PackageEvidenceTests(unittest.TestCase):
             self.assertIn('python -IB tools/packaging/package_evidence.py ' + args + '\n', text)
             self.assertLess(text.index('package_evidence.py'), text.index('actions/upload-artifact'))
             self.assertNotIn('always()', text)
+            wheel = ('      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02\n'
+                     '        with:\n          name: wheel-evidence-' + target + '-${{ github.run_attempt }}\n'
+                     '          path: ${{ runner.temp }}/wheel-evidence.json\n'
+                     '          retention-days: 3\n          if-no-files-found: error\n')
+            self.assertEqual(text.count(wheel), 1)
+            text = text.replace(wheel, '')
             step = next(block for block in text.split('\n      - ') if check in block)
             env = step.split('        env:\n', 1)[1].split('        run:', 1)[0].splitlines()
             self.assertIn('          DESKTOP_INVENTORY: ${{ runner.temp }}/inventory.json', env)
