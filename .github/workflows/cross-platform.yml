@@ -17,7 +17,13 @@ jobs:
   linux-offline:
     uses: ./.github/workflows/offline.yml
 
+  changes:
+    if: github.event_name == 'pull_request'
+    uses: ./.github/workflows/docs-only.yml
+
   portable:
+    needs: changes
+    if: ${{ !cancelled() }}
     name: Portable / ${{ matrix.os }} / ${{ matrix.os == 'macos-15' && 'arm64' || 'x64' }}
     env:
       ARCH: ${{ matrix.os == 'macos-15' && 'arm64' || 'x64' }}
@@ -33,9 +39,15 @@ jobs:
           - macos-15-intel
         event:
           - ${{ github.event_name }}
+        scope:
+          - ${{ github.event_name == 'pull_request' && needs.changes.result == 'success' && needs.changes.outputs.scope == 'docs' && 'docs' || 'full' }}
         exclude:
           - os: macos-15
             event: pull_request
+          - os: windows-2025
+            scope: docs
+          - os: macos-15-intel
+            scope: docs
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:

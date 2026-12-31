@@ -1,0 +1,79 @@
+name: Check integration PR scope
+
+on:
+  workflow_call:
+    outputs:
+      scope:
+        value: ${{ jobs.classify.outputs.scope }}
+
+permissions:
+  contents: read
+
+jobs:
+  classify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      scope: ${{ steps.diff.outputs.scope }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: diff
+        shell: bash
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          python3 -I -S - <<'PY'
+          import os
+          import re
+          import subprocess
+
+          allowed = {
+              b'README.md', b'CONTRIBUTING.md', b'SECURITY.md',
+              b'docs/ANALYTICS.md', b'docs/ARCHITECTURE.md', b'docs/DESIGN.md',
+              b'docs/MACOS-INSTALLED-LAUNCH.md', b'docs/WINDOWS-INSTALLED-LAUNCH.md',
+          }
+
+          def git(*args: str) -> bytes:
+              return subprocess.check_output(['git', '--no-replace-objects', *args],
+                                             stderr=subprocess.PIPE, timeout=30)
+
+          def docs_diff(start: str, end: str) -> bool:
+              raw = git('diff-tree', '-r', '--raw', '-z', '--no-abbrev', '--no-renames',
+                        '--no-ext-diff', '--no-textconv', '--ignore-submodules=none', start, end, '--')
+              if not raw.endswith(b'\0'):
+                  return False
+              fields = raw[:-1].split(b'\0')
+              for header, path in zip(fields[::2], fields[1::2], strict=True):
+                  if path not in allowed or not re.fullmatch(
+                      rb':(?:000000 100644 0{40} [0-9a-f]{40} A|100644 100644 [0-9a-f]{40} [0-9a-f]{40} M)',
+                      header,
+                  ):
+                      return False
+              return True
+
+          def docs_only() -> bool:
+              if (os.getenv('GITHUB_EVENT_NAME') != 'pull_request' or
+                      os.getenv('GITHUB_BASE_REF') != 'integration/v3-cross-platform'):
+                  return False
+              merge, base, head = (os.getenv(key, '') for key in ('GITHUB_SHA', 'BASE', 'HEAD_SHA'))
+              if not all(re.fullmatch('[0-9a-f]{40}', sha) for sha in (merge, base, head)):
+                  return False
+              if git('rev-parse', '--is-shallow-repository').strip() != b'false':
+                  return False
+              if git('rev-list', '--parents', '-1', 'HEAD').split() != [s.encode() for s in (merge, base, head)]:
+                  return False
+              roots = git('merge-base', '--all', base, head).splitlines()
+              return (len(roots) == 1 and docs_diff(roots[0].decode('ascii'), head)
+                      and docs_diff(base, merge))
+
+          try:
+              scope = 'docs' if docs_only() else 'full'
+          except (OSError, subprocess.SubprocessError, ValueError):
+              scope = 'full'
+          with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as output:
+              print('scope=' + scope, file=output)
+          PY

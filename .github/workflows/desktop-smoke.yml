@@ -14,7 +14,13 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  changes:
+    if: github.event_name == 'pull_request'
+    uses: ./.github/workflows/docs-only.yml
+
   desktop:
+    needs: changes
+    if: ${{ !cancelled() && !(github.event_name == 'pull_request' && needs.changes.result == 'success' && needs.changes.outputs.scope == 'docs') }}
     name: Desktop prerequisites and available components / ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
