@@ -13,7 +13,7 @@ from typing import Final
 if __name__ == '__main__':
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from tools.packaging import base_library_evidence, freeze, freezer_input_evidence
+from tools.packaging import base_library_evidence, freeze, freezer_input_evidence, windows_helper_inventory
 from tools.packaging.inventory import capture
 from tools.packaging.preflight import PreflightError, preflight
 
@@ -50,8 +50,9 @@ def compile_setup(directory: Path, version: str) -> None:
                     '--distpath', '.', '--exclude-module', 'PySide6', str(freeze.TOOLS / 'nsis_apply.py')],
                    cwd=directory, check=True, timeout=300)
     shutil.copyfile(freeze.TOOLS / 'nsis.nsi', directory / 'setup.nsi')
-    subprocess.run([compiler, '/NOCONFIG', '/V2', '/DVERSION=' + version, 'setup.nsi'],
-                   cwd=directory, check=True, timeout=300)
+    with windows_helper_inventory.observe(directory, 'v' + version):
+        subprocess.run([compiler, '/NOCONFIG', '/V2', '/DVERSION=' + version, 'setup.nsi'],
+                       cwd=directory, check=True, timeout=300)
 
 
 def build(tag: str, output: Path) -> Path:

@@ -126,10 +126,14 @@ class PackageEvidenceTests(unittest.TestCase):
             self.assertEqual(text.count('DESKTOP_FREEZER_INPUT_EVIDENCE'), 1)
             reports = ['inventory', 'package-evidence', 'base-library-evidence', 'freezer-input-evidence']
             if job == 'macos-dmg':
+                self.assertNotIn('WINDOWS_HELPER_INVENTORY', text)
                 self.assertIn("          DESKTOP_MACOS_QT_INPUTS: '1'", env)
                 reports.append('macos-qt-inputs')
             else:
                 self.assertNotIn('DESKTOP_MACOS_QT_INPUTS', text)
+                self.assertIn("          WINDOWS_HELPER_INVENTORY: '1'", env)
+                self.assertEqual(text.count('WINDOWS_HELPER_INVENTORY'), 1)
+                reports.append('windows-helper-inventory')
             self.assertEqual(text.count('actions/upload-artifact'), len(reports))
             for report in reports:
                 self.assertIn('      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02\n'
