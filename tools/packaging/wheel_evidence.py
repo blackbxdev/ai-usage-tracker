@@ -26,7 +26,7 @@ MACOS_15: Final = r'macosx_(?:10_(?:[4-9]|1[0-6])|1[1-5]_0)_'
 PLATFORM: Final = {
     'windows-x64': ('AMD64', 'win_amd64'),
     'macos-x64': ('x86_64', MACOS_15 + r'(?:universal2|x86_64)'),
-    'macos-arm64': ('arm64', MACOS_15 + r'(?:universal2|arm64)'),
+    'macos-arm64': ('arm64', MACOS_15 + r'universal2|macosx_1[1-5]_0_arm64'),
 }
 
 

@@ -101,6 +101,19 @@ class WheelEvidenceTests(unittest.TestCase):
             self.invoke(True)
             self.output.unlink()
 
+    def test_native_arm64_requires_macos_11(self) -> None:
+        self.fixture('macos-arm64')
+        raw = self.source.read_bytes()
+        original = b'macosx_11_0_universal2'
+        self.source.write_bytes(raw.replace(original, b'macosx_10_9_arm64', 1))
+        self.invoke(False)
+        self.assertFalse(self.output.exists())
+        for tag in (b'macosx_10_9_universal2', b'macosx_11_0_arm64', b'macosx_15_0_arm64'):
+            self.source.write_bytes(raw.replace(original, tag, 1))
+            self.invoke(True)
+            self.assertIn(tag, self.output.read_bytes())
+            self.output.unlink()
+
     def test_missing_or_contradictory_environment(self) -> None:
         data = json.loads(self.source.read_bytes())
         env = data.pop('environment')
