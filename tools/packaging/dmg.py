@@ -18,7 +18,7 @@ if __name__ == '__main__':
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from ai_usage_tracker.version import VERSION
-from tools.packaging import freeze
+from tools.packaging import freeze, installed
 from tools.packaging.inventory import capture
 from tools.packaging.preflight import PreflightError, preflight
 
@@ -174,6 +174,8 @@ def build(target: str, tag: str, output: Path) -> Path:
             capture(app, target, tag)
             image = work / name
             _package(image, app, ARCH[target])
+            if destination is not None:
+                installed.verify(work / APP, target, tag)
             verified = image.lstat()
             image.rename(staged)
         if not os.path.samestat(directory, pending.lstat()) or not os.path.samestat(verified, staged.lstat()):
@@ -196,4 +198,9 @@ if __name__ == '__main__':
     parser.add_argument('output', type=Path, help='new directory under an existing temporary parent')
     parser.add_argument('--tag', default='v' + VERSION)
     args = parser.parse_args()
-    print(build(args.target, args.tag, args.output))
+    if (os.getenv('GITHUB_ACTIONS') or os.getenv('CI')) and not os.getenv('DESKTOP_INVENTORY'):
+        sys.exit('Missing desktop inventory')
+    try:
+        print(build(args.target, args.tag, args.output).name)
+    except (PreflightError, OSError, subprocess.SubprocessError):
+        sys.exit(f'Disk image build or validation failed for {args.target}')

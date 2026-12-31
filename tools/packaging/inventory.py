@@ -164,13 +164,22 @@ def capture(app: Path, target: str, tag: str) -> None:
     destination = os.getenv('DESKTOP_INVENTORY')
     if destination is None:
         return
-    artifact = artifact_name(target, tag)
     output = Path(destination)
     parent = output.parent.resolve(strict=True)
     if (output.suffix != '.json' or ':' in output.name or parent.is_relative_to(app.resolve(strict=True))
             or any(app.samefile(directory) for directory in (parent, *parent.parents))):
         raise PreflightError('Expected external JSON path')
     entries = scan(app, mac=target.startswith('macos-'))
+    content = render(entries, target, tag)
+    with tempfile.TemporaryDirectory(dir=parent) as tmp:
+        staged = Path(tmp) / 'inventory.json'
+        staged.write_bytes(content)
+        os.link(staged, parent / output.name)
+
+
+def render(entries: list[Entry], target: str, tag: str) -> bytes:
+    """Produce canonical evidence from a fresh scan in the same build environment."""
+    artifact = artifact_name(target, tag)
     inputs = provenance(entries)
     report = {
         'schema': 1, 'target': target, 'tag': tag, 'revision': revision(), 'intended_artifact': artifact,
@@ -181,7 +190,4 @@ def capture(app: Path, target: str, tag: str) -> None:
         'python': platform.python_version(), 'python_build': platform.python_build(),
         'python_compiler': platform.python_compiler(), 'build_inputs': inputs, 'entries': entries,
     }
-    with tempfile.TemporaryDirectory(dir=parent) as tmp:
-        staged = Path(tmp) / 'inventory.json'
-        staged.write_bytes((json.dumps(report, sort_keys=True, indent=2) + '\n').encode())
-        os.link(staged, parent / output.name)
+    return (json.dumps(report, sort_keys=True, indent=2) + '\n').encode()
