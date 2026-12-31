@@ -69,6 +69,30 @@ class QtInputs(unittest.TestCase):
             self.assertEqual(data['inputs'][1]['architectures'], ['arm64', 'x86_64'])
         self.assertEqual(self.toc, before)
 
+    def test_source_selected_destination_conflicts_in_either_order(self) -> None:
+        native, shiboken = self.toc
+        for selected, other, kind in [('module.so', 'module.so', 'DATA'),
+                                      ('module.so', 'MODULE.SO', 'BINARY'),
+                                      ('module.so', 'MODULE.SO/sub/file', 'SYMLINK'),
+                                      ('lib/sub/module.so', 'LIB', 'EXTENSION')]:
+            rows = [(selected, *native[1:]), shiboken, ('QtAlias', selected, 'SYMLINK'),
+                    (other, 'ignored', kind)]
+            for reverse in (False, True):
+                with self.subTest(selected=selected, other=other, reverse=reverse):
+                    self.toc = rows[::-1] if reverse else rows.copy()
+                    before = self.toc.copy()
+                    with self.assertRaises(PreflightError):
+                        self.capture()
+                    self.assertEqual(self.toc, before)
+
+    def test_unrelated_destinations_do_not_change_report(self) -> None:
+        self.toc[0] = ('lib/module.so', *self.toc[0][1:])
+        expected = self.capture().raw
+        self.toc.extend([('lib/module.so.bak', 'ignored', 'BINARY'), ('lib/other', 'ignored', 'DATA')])
+        before = self.toc.copy()
+        self.assertEqual(self.capture().raw, expected)
+        self.assertEqual(self.toc, before)
+
     def test_external_once(self) -> None:
         report = self.capture()
         with patch.dict(os.environ, DESKTOP_INVENTORY=str(self.dist / 'inventory.json')):

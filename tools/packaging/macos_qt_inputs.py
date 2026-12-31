@@ -6,6 +6,7 @@ import hashlib
 import io
 import json
 import os
+import posixpath
 import re
 import stat
 import struct
@@ -158,12 +159,14 @@ def capture(target: str, tag: str, binaries: list[Row]) -> Report:
             raise PreflightError('Unexpected freezer version')
         inputs: dict[Path, tuple[str, str]] = {}
         aliases: dict[str, str] = {}
-        names: set[str] = set()
+        names: set[PurePosixPath] = set()
+        destinations: Counter[PurePosixPath] = Counter()
         for dest, src, kind in binaries:
+            destinations[PurePosixPath(posixpath.normpath(dest).casefold())] += 1
             source_name = str(src).replace('\\', '/').rsplit('/site-packages/', 1)[-1]
             if kind not in ('BINARY', 'EXTENSION', 'SYMLINK') or not (SELECT.search(dest) or SELECT.search(source_name)):
                 continue
-            key = _safe(dest).casefold()
+            key = PurePosixPath(_safe(dest).casefold())
             if key in names or len(names) >= 512:
                 raise PreflightError('Duplicate or excessive Qt inputs')
             names.add(key)
@@ -174,7 +177,9 @@ def capture(target: str, tag: str, binaries: list[Row]) -> Report:
             if str(path) != str(src) or path in inputs:
                 raise PreflightError('Invalid or repeated Qt source')
             inputs[path] = dest, kind
-        if not inputs or any(str(parent) in names for name in names for parent in PurePosixPath(name).parents):
+        if (not inputs or any(destinations[name] != 1 for name in names)
+                or any(parent in destinations for name in names for parent in name.parents)
+                or any(parent in names for dest in destinations for parent in dest.parents)):
             raise PreflightError('Empty or conflicting Qt selection')
         sources = tuple((path, _snapshot(path)) for path in sorted(inputs, key=inputs.__getitem__))
         records = _records(set(inputs), pins)
