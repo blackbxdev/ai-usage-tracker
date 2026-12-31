@@ -31,6 +31,7 @@ class Bundle(unittest.TestCase):
         self.trace = bundle.Trace(self.report, self.app)
         self.first = self.files / self.inputs.toc[0][0]
         self.output = self.root / qt.BUNDLE_REPORT
+        self.handoff = self.inputs.dist.parent / 'macos-qt-bundle.sha256'
 
     def copy(self, row: qt.Row) -> None:
         dest, src, kind = row
@@ -86,6 +87,49 @@ class Bundle(unittest.TestCase):
             with self.assertRaises(PreflightError):
                 bundle.verify(self.app, 'macos-arm64', 'v2.3.0')
             path.write_bytes(original)
+
+    def publish_reports(self) -> bytes:
+        self.build()
+        self.report.publish(self.inputs.dist)
+        self.trace.publish()
+        inventory.capture(self.app, 'macos-arm64', 'v2.3.0')
+        return self.output.read_bytes()
+
+    def test_reject_changed_trace_bytes(self) -> None:
+        original = self.publish_reports()
+        document = json.loads(original)
+        rows = document['entries']
+        changed = json.loads(original)['entries']
+        changed[0]['returned_and_pre_sign']['sha256'] = '0' * 64
+        for case, entries in [('empty', []), ('removed', rows[:-1]), ('duplicate', [rows[0], rows[0]]),
+                              ('intermediate digest', changed), ('whitespace', rows)]:
+            raw = (json.dumps(dict(document, entries=entries), sort_keys=True, indent=2) + '\n').encode()
+            self.output.write_bytes(raw + b' ' if case == 'whitespace' else raw)
+            with self.subTest(case=case), self.assertRaises(PreflightError):
+                bundle.verify(self.app, 'macos-arm64', 'v2.3.0')
+        self.output.write_bytes(original)
+        bundle.verify(self.app, 'macos-arm64', 'v2.3.0')
+
+    def test_require_exact_private_digest(self) -> None:
+        original = self.publish_reports()
+        digest = hashlib.sha256(original).digest()
+        for value in (None, b'', digest[:-1], digest + b' ', hashlib.sha256(b'stale').digest()):
+            if value is None:
+                self.handoff.unlink(missing_ok=True)
+            else:
+                self.handoff.write_bytes(value)
+            with self.subTest(size=None if value is None else len(value)), self.assertRaises(PreflightError):
+                bundle.verify(self.app, 'macos-arm64', 'v2.3.0')
+        self.handoff.write_bytes(digest)
+        bundle.verify(self.app, 'macos-arm64', 'v2.3.0')
+
+    def test_preexisting_handoff_is_not_reused(self) -> None:
+        self.build()
+        self.handoff.write_bytes(b'stale')
+        with self.assertRaises(PreflightError):
+            self.trace.publish()
+        self.assertEqual(self.handoff.read_bytes(), b'stale')
+        self.assertFalse(self.output.exists())
 
     def test_reject_swapped_aliased_and_duplicate_calls(self) -> None:
         dest, src, kind = self.inputs.toc[0]

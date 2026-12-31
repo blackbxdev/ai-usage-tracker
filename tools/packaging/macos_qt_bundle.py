@@ -15,6 +15,7 @@ from tools.packaging import inventory, macos_qt_inputs as qt
 from tools.packaging.preflight import PreflightError
 
 PREFIX: Final = 'Contents/Frameworks/'
+HANDOFF: Final = 'macos-qt-bundle.sha256'
 BASELINE: Final = {'PySide6-Essentials': 33, 'shiboken6': 2, 'aliases': 0}
 IDENTITY: Final = ('target', 'architecture', 'tag', 'revision', 'run_id', 'run_attempt', 'pyinstaller')
 OPTIONS: Final = {'use_strip', 'use_upx', 'upx_exclude', 'target_arch', 'codesign_identity',
@@ -169,6 +170,11 @@ class Trace:
         raw = (json.dumps(document, sort_keys=True, indent=2) + '\n').encode('ascii')
         if len(raw) > 1 << 20:
             raise PreflightError('Oversized bundle report')
+        try:
+            with (self.app.parents[1] / HANDOFF).open('xb') as stream:
+                stream.write(hashlib.sha256(raw).digest())
+        except OSError:
+            raise PreflightError('Cannot create private Qt bundle digest') from None
         qt.Report(raw, self.report.sources).publish(self.app.parent, bundle=True)
 
 
@@ -176,7 +182,14 @@ def verify(app: Path, target: str, tag: str) -> None:
     path = Path(os.environ['DESKTOP_INVENTORY'])
     raw = _read(path, 16 << 20)
     inputs = _read(path.with_name(qt.REPORT), 1 << 20)
-    report = json.loads(_read(path.with_name(qt.BUNDLE_REPORT), 1 << 20))
+    try:
+        expected = _read(app.parents[1] / HANDOFF, 32)
+        trace = _read(path.with_name(qt.BUNDLE_REPORT), 1 << 20)
+    except OSError:
+        raise PreflightError('Cannot read Qt bundle trace or private digest') from None
+    if hashlib.sha256(trace).digest() != expected:
+        raise PreflightError('Qt bundle trace changed before packaging')
+    report = json.loads(trace)
     source = json.loads(inputs)
     if (report['schema'] != 1 or any(report[key] != source[key] for key in IDENTITY)
             or report['target'] != target or report['tag'] != tag or report['revision'] != inventory.revision()
