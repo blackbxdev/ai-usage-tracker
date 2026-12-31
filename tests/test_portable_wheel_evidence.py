@@ -168,7 +168,12 @@ class WheelEvidenceTests(unittest.TestCase):
                 continue
             jobs.add(path.stem)
             self.assertIn('on:\n  pull_request:', text)
-            self.assertEqual(text.count('pip install'), 1)
+            installs = [line.strip() for line in text.splitlines() if 'pip install' in line]
+            self.assertEqual(len(installs), 3 if path.stem == 'macos-dmg' else 1)
+            for line in installs[:-1]:
+                self.assertTrue(line.startswith('"$HOME/venv/bin/python" -I -m pip install '))
+            self.assertIn('python -I -m pip install', installs[-1])
+            self.assertIn('--report', installs[-1])
             self.assertEqual(text.count('pip-report.json'), 1)
             self.assertIn('requirements-freeze.txt --report "$', text)
             self.assertLess(text.index('--report'), text.index('package_evidence.py'))

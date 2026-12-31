@@ -7,11 +7,15 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   dmg:
     name: Build and verify DMG / ${{ matrix.target }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: ${{ matrix.arch == 'arm64' && 75 || 20 }}
     strategy:
       fail-fast: false
       matrix:
@@ -26,12 +30,48 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: '3.12'
           architecture: ${{ matrix.arch }}
+      - name: Portable regression / arm64
+        if: matrix.arch == 'arm64'
+        timeout-minutes: 10
+        run: |
+          set -eu
+          HOME=$(mktemp -d "$RUNNER_TEMP/portable.XXXXXXXX")
+          export HOME TMPDIR="$HOME" CLAUDE_CONFIG_DIR="$HOME/.claude"
+          python -IB tools/ci/portable.py arm64
+      - name: Desktop smoke / arm64
+        if: matrix.arch == 'arm64'
+        timeout-minutes: 10
+        env:
+          PUSH_BEFORE: ${{ github.event.before }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -eu
+          HOME=$(mktemp -d "$RUNNER_TEMP/desktop.XXXXXXXX")
+          export HOME TMPDIR="$HOME/tmp" CLAUDE_CONFIG_DIR="$HOME/.claude" PYINSTALLER_CONFIG_DIR="$HOME/pyinstaller"
+          mkdir -m 700 "$TMPDIR"
+          python -I -m venv "$HOME/venv"
+          "$HOME/venv/bin/python" -I -m pip install --only-binary=:all: --no-input -r tools/ci/desktop.txt
+          "$HOME/venv/bin/python" -IB tools/ci/desktop.py arm64
+      - name: Freeze and launch / macos-arm64
+        if: matrix.arch == 'arm64'
+        timeout-minutes: 20
+        run: |
+          set -eu
+          HOME=$(mktemp -d "$RUNNER_TEMP/freeze.XXXXXXXX")
+          export HOME TMPDIR="$HOME/tmp" CLAUDE_CONFIG_DIR="$HOME/.claude" PYINSTALLER_CONFIG_DIR="$HOME/pyinstaller"
+          mkdir -m 700 "$TMPDIR"
+          python -I -m venv "$HOME/venv"
+          "$HOME/venv/bin/python" -I -m pip install --only-binary=:all: --no-input -r tools/packaging/requirements-freeze.txt
+          "$HOME/venv/bin/python" -IB tools/packaging/smoke.py macos-arm64
       - run: 'python -I -m pip install --only-binary=:all: --no-input -r tools/packaging/requirements-freeze.txt --report "$RUNNER_TEMP/pip-report.json"'
+        timeout-minutes: 10
       - name: Freeze, verify read-only mount and compare disposable copy
+        timeout-minutes: 20
         env:
           DESKTOP_INVENTORY: ${{ runner.temp }}/inventory.json
           DESKTOP_BASE_LIBRARY_EVIDENCE: '1'
@@ -42,6 +82,29 @@ jobs:
           export HOME="$(mktemp -d "$RUNNER_TEMP/dmg.XXXXXXXX")"
           export TMPDIR="$HOME/tmp" CLAUDE_CONFIG_DIR="$HOME/.claude"
           mkdir -m 700 "$TMPDIR"
+          if [ "${{ matrix.arch }}" = arm64 ]; then
+            disk_snapshot() {
+              python -IB - 2>/dev/null <<'PY' || echo 'free_kib=unavailable attached_images=unavailable'
+          import os, plistlib, subprocess
+
+          def read(*args):
+              return subprocess.check_output(args, timeout=3, stderr=subprocess.DEVNULL)
+
+          try:
+              free = int(read('/bin/df', '-Pk', os.environ['HOME']).splitlines()[1].split()[3])
+          except (OSError, subprocess.SubprocessError, IndexError, ValueError):
+              free = 'unavailable'
+          try:
+              images = plistlib.loads(read('/usr/bin/hdiutil', 'info', '-plist'))['images']
+              count = len(images) if isinstance(images, list) else 'unavailable'
+          except (OSError, subprocess.SubprocessError, plistlib.InvalidFileException, KeyError, TypeError, ValueError):
+              count = 'unavailable'
+          print(f'free_kib={free} attached_images={count}')
+          PY
+            }
+            disk_snapshot
+            trap 'rc=$?; disk_snapshot; exit "$rc"' ERR
+          fi
           python -IB tools/packaging/dmg.py "${{ matrix.target }}" "$HOME/output"
           python -IB tools/packaging/package_evidence.py "${{ matrix.target }}" "$HOME/output" "$RUNNER_TEMP"
       - run: python -IB tools/packaging/wheel_evidence.py "${{ matrix.target }}"
