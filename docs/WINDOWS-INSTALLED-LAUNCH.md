@@ -56,4 +56,4 @@ Process disappearance does not establish a zero exit code or prove [internal cle
 After recording the outcome, discard only the disposable test environment, even if the app hangs or removal fails.
 Do not force an exit, delete leftovers by hand or edit the registry.
 
-Last verified: 2026-11-25 at `ae301f0` (source review only).
+Last verified: 2026-12-31 at `ae301f0` (source review only).
