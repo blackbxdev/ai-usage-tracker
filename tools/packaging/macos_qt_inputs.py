@@ -23,6 +23,7 @@ from tools.packaging import inventory, wheel_evidence
 from tools.packaging.preflight import PreflightError
 
 REPORT: Final = 'macos-qt-inputs.json'
+BUNDLE_REPORT: Final = 'macos-qt-bundle.json'
 ARCH: Final = {'macos-arm64': 'arm64', 'macos-x64': 'x86_64'}
 OWNERS: Final = {'PySide6': 'PySide6-Essentials', 'shiboken6': 'shiboken6'}
 SELECT: Final = re.compile(r'pyside6|shiboken6|(?:^|/)(?:lib)?qt', re.I)
@@ -83,7 +84,8 @@ class Report:
     raw: bytes
     sources: tuple[tuple[Path, tuple[int, ...]], ...]
 
-    def publish(self, dist: Path) -> None:
+    def publish(self, dist: Path, *, bundle: bool = False) -> None:
+        name = BUNDLE_REPORT if bundle else REPORT
         try:
             inventory_path = Path(os.environ['DESKTOP_INVENTORY'])
             parent = inventory_path.parent
@@ -91,14 +93,14 @@ class Report:
                     or dist.resolve(strict=True) != dist or dist.parts[-2:] != ('freeze', 'dist')
                     or any(p.samefile(dist.parents[1]) or p.suffix.casefold() == '.app'
                            for p in inventory_path.parents)
-                    or any(p.name.casefold() == REPORT for p in parent.iterdir())):
+                    or any(p.name.casefold() == name for p in parent.iterdir())):
                 raise PreflightError('Expected fresh external evidence path')
             with tempfile.TemporaryDirectory(dir=parent) as tmp:
-                staged = Path(tmp) / REPORT
+                staged = Path(tmp) / name
                 staged.write_bytes(self.raw)
                 if any(_snapshot(path) != before for path, before in self.sources):
                     raise PreflightError('Qt input changed')
-                os.link(staged, parent / REPORT)
+                os.link(staged, parent / name)
         except (KeyError, OSError, RuntimeError, IndexError):
             raise PreflightError('Cannot publish Qt inputs') from None
 

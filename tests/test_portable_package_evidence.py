@@ -127,7 +127,7 @@ class PackageEvidenceTests(unittest.TestCase):
             reports = ['inventory', 'package-evidence', 'base-library-evidence', 'freezer-input-evidence']
             if job == 'macos-dmg':
                 self.assertIn("          DESKTOP_MACOS_QT_INPUTS: '1'", env)
-                reports.append('macos-qt-inputs')
+                reports.extend(('macos-qt-inputs', 'macos-qt-bundle'))
             else:
                 self.assertNotIn('DESKTOP_MACOS_QT_INPUTS', text)
             self.assertEqual(text.count('actions/upload-artifact'), len(reports))

@@ -144,3 +144,9 @@ jobs:
           path: ${{ runner.temp }}/macos-qt-inputs.json
           retention-days: 3
           if-no-files-found: error
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: macos-qt-bundle-${{ matrix.target }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/macos-qt-bundle.json
+          retention-days: 3
+          if-no-files-found: error
