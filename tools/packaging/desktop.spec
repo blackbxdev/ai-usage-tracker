@@ -9,6 +9,11 @@ from tools.packaging import notices
 from tools.packaging.freeze import DATA, IDENTIFIER, NAME, ROOT, checked_target, PreflightError
 
 target, tag, *options = sys.argv[1:]
+qt_inputs = options[-1:] == ['--macos-qt-inputs']
+if qt_inputs:
+    options.pop()
+    if target not in ('macos-arm64', 'macos-x64') or '--smoke' in options:
+        raise PreflightError('Expected normal macOS build')
 if options not in ([], ['--smoke'], ['--freezer-inputs']):
     raise PreflightError('Unexpected spec arguments')
 checked_target(target, tag)
@@ -55,9 +60,14 @@ if required - collected:
 pyz = PYZ(a.pure)
 exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name=NAME, console=False,
           upx=False, target_arch=arch)
+if qt_inputs:
+    from tools.packaging import macos_qt_inputs
+    qt_report = macos_qt_inputs.capture(target, tag, a.binaries)
 folder = COLLECT(exe, a.binaries, a.datas, upx=False, name=NAME)
 if mac:
     app = BUNDLE(folder, name=NAME + '.app', bundle_identifier=IDENTIFIER,
                  version=tag[1:].partition('-')[0], info_plist={'LSUIElement': True})
 if options == ['--freezer-inputs']:
     freezer_inputs.publish(Path(workpath), Path(DISTPATH), report)
+if qt_inputs:
+    qt_report.publish(Path(DISTPATH))
