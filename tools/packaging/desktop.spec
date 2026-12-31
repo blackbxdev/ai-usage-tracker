@@ -9,7 +9,7 @@ from tools.packaging import notices
 from tools.packaging.freeze import DATA, IDENTIFIER, NAME, ROOT, checked_target, PreflightError
 
 target, tag, *options = sys.argv[1:]
-if options not in ([], ['--smoke']):
+if options not in ([], ['--smoke'], ['--freezer-inputs']):
     raise PreflightError('Unexpected spec arguments')
 checked_target(target, tag)
 mac = target.startswith('macos-')
@@ -20,7 +20,7 @@ excluded = ['win32cred', 'ai_usage_tracker.windows'] if mac else [
 data = [(str(ROOT / name), str(Path(name).parent)) for name in (*DATA, *notices.files(mac))]
 # PyInstaller's PySide6 hooks select plugins for the imported Qt modules.
 scripts = [str(ROOT / 'tools/packaging/launcher.py')]
-if options:
+if options == ['--smoke']:
     scripts.insert(0, str(ROOT / 'tools/packaging/frozen_probe.py'))
 a = Analysis(scripts, pathex=[str(ROOT)],
              datas=data + collect_data_files('tzdata'),
@@ -29,6 +29,9 @@ a = Analysis(scripts, pathex=[str(ROOT)],
                  'PySide6.QtCore', 'PySide6.QtGui', 'PySide6.QtWidgets'],
              excludes=excluded + ['gi', 'ai_usage_tracker.desktop', 'ai_usage_tracker.ui',
                                    'PyQt5', 'PyQt6', 'PySide2', 'tkinter'])
+if options == ['--freezer-inputs']:
+    from tools.packaging import freezer_inputs
+    report = freezer_inputs.Build(target, tag).encode(a.pure, a.scripts)
 shell = ('macos', 'macos.services', 'macos.login', 'macos.appkit', 'macos.icons') if mac else (
     'windows', 'windows.services', 'windows.tray')
 required = {'ai_usage_tracker.' + name for name in (
@@ -56,3 +59,5 @@ folder = COLLECT(exe, a.binaries, a.datas, upx=False, name=NAME)
 if mac:
     app = BUNDLE(folder, name=NAME + '.app', bundle_identifier=IDENTIFIER,
                  version=tag[1:].partition('-')[0], info_plist={'LSUIElement': True})
+if options == ['--freezer-inputs']:
+    freezer_inputs.publish(Path(workpath), Path(DISTPATH), report)

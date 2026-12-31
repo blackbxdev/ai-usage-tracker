@@ -100,7 +100,9 @@ def verify(product: Path, mac: bool) -> None:
             raise PreflightError('Invalid menu bar bundle metadata')
 
 
-def build(target: str, tag: str, output: Path, *, smoke: bool = False) -> Path:
+def build(target: str, tag: str, output: Path, *, smoke: bool = False, freezer_inputs: bool = False) -> Path:
+    if smoke and freezer_inputs:
+        raise PreflightError('Freezer inputs require a normal desktop build')
     checked_target(target, tag)
     dependencies()
     spec = TOOLS / 'desktop.spec'
@@ -112,7 +114,7 @@ def build(target: str, tag: str, output: Path, *, smoke: bool = False) -> Path:
     dist = output.resolve() / 'dist'
     subprocess.run([sys.executable, '-IB', '-m', 'PyInstaller', '--distpath', str(dist),
                     '--workpath', str(output.resolve() / 'work'), str(spec), '--', target, tag,
-                    *(['--smoke'] if smoke else [])],
+                    *(['--smoke'] if smoke else []), *(['--freezer-inputs'] if freezer_inputs else [])],
                    cwd=ROOT, check=True, stdin=subprocess.DEVNULL)
     mac = target.startswith('macos-')
     product = dist / (NAME + '.app' if mac else NAME)
@@ -125,9 +127,10 @@ if __name__ == '__main__':
     parser.add_argument('target', choices=tuple(TARGETS))
     parser.add_argument('tag')
     parser.add_argument('output', type=Path, help='must not exist')
+    parser.add_argument('--freezer-inputs', action='store_true', help='record PYZ and EXE inputs under work/desktop')
     args = parser.parse_args()
     try:
-        print(build(args.target, args.tag, args.output))
+        print(build(args.target, args.tag, args.output, freezer_inputs=args.freezer_inputs))
     except (OSError, ValueError, metadata.PackageNotFoundError, subprocess.CalledProcessError,
             plistlib.InvalidFileException) as exc:
         parser.error(str(exc))
