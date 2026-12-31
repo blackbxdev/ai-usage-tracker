@@ -3,7 +3,8 @@ AI Usage Tracker | Windows and macOS credits
 AI Usage Tracker is distributed under PolyForm Shield 1.0.0 (see LICENSE).
 Third-party software and artwork retain their own terms.
 These credits describe desktop build inputs, not a complete binary inventory or a substitute for upstream licenses.
-See docs/DESKTOP-NOTICES.md for sources and outstanding distribution checks.
+For the bundled notices, open licenses/desktop/INDEX.txt relative to the folder containing this NOTICE.
+Source checkout only: see docs/DESKTOP-NOTICES.md for sources and outstanding distribution checks.
 
 Shared runtime
 

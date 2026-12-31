@@ -6,6 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from tools.packaging import notices
 from tools.packaging.preflight import PreflightError, artifact_name, preflight
 
 
@@ -35,6 +36,17 @@ class PackagingTests(unittest.TestCase):
         script = Path(__file__).resolve().parents[1] / 'tools/packaging/preflight.py'
         return subprocess.run([sys.executable, '-IBS', str(script), target, tag, '--root', str(self.root)],
                               cwd=self.root, capture_output=True, text=True, timeout=10)
+
+    def test_notice_points_to_packaged_index(self) -> None:
+        notice = (Path(__file__).resolve().parents[1] / 'NOTICE').read_text(encoding='utf-8')
+        pointers = [word for word in notice.split() if word.endswith('/INDEX.txt')]
+        self.assertEqual(pointers, ['licenses/desktop/INDEX.txt'])
+        broken = notice.replace(pointers[0], 'licenses/INDEX.txt')
+        for mac in (False, True):
+            with self.subTest(mac=mac):
+                indexes = {path.as_posix() for path in notices.files(mac) if path.name == 'INDEX.txt'}
+                self.assertEqual(indexes.intersection(notice.split()), set(pointers))
+                self.assertFalse(indexes.intersection(broken.split()))
 
     def test_notice_integrity(self) -> None:
         for name in ('INDEX.txt', 'LGPL-3.0-only.txt', 'GPL-3.0-only.txt', 'Python.txt',
