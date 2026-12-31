@@ -21,7 +21,7 @@ def _key(name: str) -> str:
     return unicodedata.normalize('NFD', name.casefold())
 
 
-def _inventory_path(build: Path) -> Path:
+def _inventory_path(build: Path, report: str = REPORT) -> Path:
     source = Path(os.getenv('DESKTOP_INVENTORY', ''))
     if (not source.is_absolute() or source.name != 'inventory.json' or '..' in source.parts
             or source.parent.resolve(strict=True) != source.parent):
@@ -35,8 +35,8 @@ def _inventory_path(build: Path) -> Path:
     names = [item.name for item in source.parent.iterdir()]
     if [name for name in names if _key(name) == source.name] != [source.name]:
         raise PreflightError('Expected exactly one inventory')
-    if any(_key(name) == REPORT for name in names):
-        raise PreflightError('Base library evidence already exists')
+    if any(_key(name) == report for name in names):
+        raise PreflightError('Desktop evidence already exists')
     return source
 
 

@@ -18,7 +18,7 @@ if __name__ == '__main__':
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from ai_usage_tracker.version import VERSION
-from tools.packaging import base_library_evidence, freeze, installed
+from tools.packaging import base_library_evidence, freeze, freezer_input_evidence, installed
 from tools.packaging.inventory import capture
 from tools.packaging.preflight import PreflightError, preflight
 
@@ -159,6 +159,9 @@ def build(target: str, tag: str, output: Path) -> Path:
     destination = os.getenv('DESKTOP_INVENTORY')
     if destination is not None:
         report = Path(destination)
+        if (os.getenv(freezer_input_evidence.FLAG) == '1' and parent.samefile(report.parent)
+                and unicodedata.normalize('NFD', output.name.casefold()) == freezer_input_evidence.REPORT):
+            raise PreflightError('Freezer input evidence conflicts with DMG output directory')
         if (os.getenv(base_library_evidence.FLAG) == '1' and parent.samefile(report.parent)
                 and unicodedata.normalize('NFD', output.name.casefold()) == base_library_evidence.REPORT):
             raise PreflightError('Base library evidence conflicts with DMG output directory')
@@ -173,9 +176,10 @@ def build(target: str, tag: str, output: Path) -> Path:
     try:
         with tempfile.TemporaryDirectory(dir=parent) as tmp:
             work = Path(tmp)
-            app = freeze.build(target, tag, work / 'freeze')
+            app = freezer_input_evidence.build(target, tag, work / 'freeze')
             capture(app, target, tag)
             base_library_evidence.record(app, target, tag)
+            freezer_input_evidence.record(app, target, tag)
             image = work / name
             _package(image, app, ARCH[target])
             if destination is not None:
