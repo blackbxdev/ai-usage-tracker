@@ -29,7 +29,7 @@ class ArmCI(unittest.TestCase):
             text = workflow(name)
             self.assertIn('  push:\n    branches: [integration/v3-cross-platform]', text)
             self.assertIn('event:\n          - ${{ github.event_name }}', text)
-            self.assertIn('exclude:\n          - os: macos-15\n            event: pull_request\n    steps:', text)
+            self.assertIn('exclude:\n          - os: macos-15\n            event: pull_request\n', text)
             self.assertNotIn('include:', text)
             self.assertIn('runs-on: ${{ matrix.os }}', text)
             self.assertIn('architecture: ${{ env.ARCH }}', text)
@@ -62,7 +62,8 @@ class ArmCI(unittest.TestCase):
         self.assertIn('PR_BASE: ${{ github.event.pull_request.base.sha }}', text)
         self.assertIn('PUSH_BEFORE: ${{ github.event.before }}', text)
         self.assertNotRegex(text, r'continue-on-error|always\(|failure\(|\|\| true|set \+e')
-        self.assertEqual(re.findall(r'^ +if: (.*)', text, re.M), ["matrix.arch == 'arm64'"] * 3)
+        self.assertEqual(re.findall(r'^ +if: (.*)', text.split('    steps:', 1)[1], re.M),
+                         ["matrix.arch == 'arm64'"] * 3)
         steps = text.split('\n      - ')[1:]
         stages = [s for s in steps if s.startswith('name:')]
         for stage, script, minutes in zip(stages, ('portable.py arm64', 'desktop.py arm64',

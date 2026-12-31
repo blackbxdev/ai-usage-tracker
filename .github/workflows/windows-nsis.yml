@@ -12,7 +12,13 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  changes:
+    if: github.event_name == 'pull_request'
+    uses: ./.github/workflows/docs-only.yml
+
   installer:
+    needs: changes
+    if: ${{ !cancelled() && !(github.event_name == 'pull_request' && needs.changes.result == 'success' && needs.changes.outputs.scope == 'docs') }}
     runs-on: windows-2025
     timeout-minutes: 20
     steps:
