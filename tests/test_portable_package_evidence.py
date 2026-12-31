@@ -112,8 +112,10 @@ class PackageEvidenceTests(unittest.TestCase):
             self.assertIn('python -IB tools/packaging/package_evidence.py ' + args + '\n', text)
             self.assertLess(text.index('package_evidence.py'), text.index('actions/upload-artifact'))
             self.assertNotIn('always()', text)
-            self.assertIn('          DESKTOP_INVENTORY: ${{ runner.temp }}/inventory.json\n'
-                          "          DESKTOP_BASE_LIBRARY_EVIDENCE: '1'\n", text)
+            step = next(block for block in text.split('\n      - ') if check in block)
+            env = step.split('        env:\n', 1)[1].split('        run:', 1)[0].splitlines()
+            self.assertIn('          DESKTOP_INVENTORY: ${{ runner.temp }}/inventory.json', env)
+            self.assertIn("          DESKTOP_BASE_LIBRARY_EVIDENCE: '1'", env)
             self.assertEqual(text.count('actions/upload-artifact'), 3)
             for report in ('inventory', 'package-evidence', 'base-library-evidence'):
                 self.assertIn('      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02\n'

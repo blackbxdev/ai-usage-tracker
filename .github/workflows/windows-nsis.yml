@@ -25,9 +25,9 @@ jobs:
       - name: Build and exercise installer on disposable runner
         shell: pwsh
         env:
+          DESKTOP_BASE_LIBRARY_EVIDENCE: '1'
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
           DESKTOP_INVENTORY: ${{ runner.temp }}/inventory.json
-          DESKTOP_BASE_LIBRARY_EVIDENCE: '1'
         run: ./tools/packaging/nsis_smoke.ps1
       - name: Record final installer and inventory hashes
         shell: pwsh
