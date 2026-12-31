@@ -13,7 +13,7 @@ from typing import Final
 if __name__ == '__main__':
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from tools.packaging import freeze
+from tools.packaging import base_library_evidence, freeze
 from tools.packaging.inventory import capture
 from tools.packaging.preflight import PreflightError, preflight
 
@@ -66,6 +66,7 @@ def build(tag: str, output: Path) -> Path:
     if product != output.resolve() / 'freeze/dist' / freeze.NAME:
         raise PreflightError('Unexpected freeze directory')
     capture(product, TARGET, tag)
+    base_library_evidence.record(product, TARGET, tag)
     work = output / 'compiler'
     work.mkdir()
     (work / 'files.sha256').write_text(inventory(product), encoding='utf-8', newline='\n')

@@ -102,7 +102,7 @@ class PackageEvidenceTests(unittest.TestCase):
             self.assertEqual(self.output.read_bytes(), b'existing')
             installer.unlink()
 
-    def test_workflows_upload_only_two_reports_after_checks(self) -> None:
+    def test_workflows_upload_only_three_reports_after_checks(self) -> None:
         for job, check, target in [('windows-nsis', 'nsis_smoke.ps1', 'windows-x64'),
                                    ('macos-dmg', 'dmg.py', '${{ matrix.target }}')]:
             text = Path(f'.github/workflows/{job}.yml').read_text(encoding='utf-8')
@@ -112,8 +112,10 @@ class PackageEvidenceTests(unittest.TestCase):
             self.assertIn('python -IB tools/packaging/package_evidence.py ' + args + '\n', text)
             self.assertLess(text.index('package_evidence.py'), text.index('actions/upload-artifact'))
             self.assertNotIn('always()', text)
-            self.assertEqual(text.count('actions/upload-artifact'), 2)
-            for report in ('inventory', 'package-evidence'):
+            self.assertIn('          DESKTOP_INVENTORY: ${{ runner.temp }}/inventory.json\n'
+                          "          DESKTOP_BASE_LIBRARY_EVIDENCE: '1'\n", text)
+            self.assertEqual(text.count('actions/upload-artifact'), 3)
+            for report in ('inventory', 'package-evidence', 'base-library-evidence'):
                 self.assertIn('      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02\n'
                               '        with:\n          name: ' + report + '-' + target + '-${{ github.run_attempt }}\n'
                               '          path: ${{ runner.temp }}/' + report + '.json\n'
