@@ -81,6 +81,29 @@ jobs:
           export HOME="$(mktemp -d "$RUNNER_TEMP/dmg.XXXXXXXX")"
           export TMPDIR="$HOME/tmp" CLAUDE_CONFIG_DIR="$HOME/.claude"
           mkdir -m 700 "$TMPDIR"
+          if [ "${{ matrix.arch }}" = arm64 ]; then
+            disk_snapshot() {
+              python -IB - 2>/dev/null <<'PY' || echo 'free_kib=unavailable attached_images=unavailable'
+          import os, plistlib, subprocess
+
+          def read(*args):
+              return subprocess.check_output(args, timeout=3, stderr=subprocess.DEVNULL)
+
+          try:
+              free = int(read('/bin/df', '-Pk', os.environ['HOME']).splitlines()[1].split()[3])
+          except (OSError, subprocess.SubprocessError, IndexError, ValueError):
+              free = 'unavailable'
+          try:
+              images = plistlib.loads(read('/usr/bin/hdiutil', 'info', '-plist'))['images']
+              count = len(images) if isinstance(images, list) else 'unavailable'
+          except (OSError, subprocess.SubprocessError, plistlib.InvalidFileException, KeyError, TypeError, ValueError):
+              count = 'unavailable'
+          print(f'free_kib={free} attached_images={count}')
+          PY
+            }
+            disk_snapshot
+            trap 'rc=$?; disk_snapshot; exit "$rc"' ERR
+          fi
           python -IB tools/packaging/dmg.py "${{ matrix.target }}" "$HOME/output"
           python -IB tools/packaging/package_evidence.py "${{ matrix.target }}" "$HOME/output" "$RUNNER_TEMP"
       - run: python -IB tools/packaging/wheel_evidence.py "${{ matrix.target }}"

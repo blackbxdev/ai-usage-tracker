@@ -1,8 +1,15 @@
 """Integration workflow contracts, without a YAML dependency on portable runners."""
+import io
+import os
+import plistlib
 import re
+import subprocess
+import tempfile
+import textwrap
 import unittest
 from pathlib import Path
 from typing import Final
+from unittest.mock import patch
 
 
 WORKFLOWS: Final = ('cross-platform', 'desktop-smoke', 'desktop-freeze', 'macos-dmg', 'windows-nsis')
@@ -83,3 +90,59 @@ class ArmCI(unittest.TestCase):
                           + requirements, step)
             self.assertIn('"$HOME/venv/bin/python" -IB tools/' + script, step)
             self.assertNotIn('--report', step)
+
+
+class DmgDiagnostics(unittest.TestCase):
+    def setUp(self) -> None:
+        stage, = (s for s in workflow('macos-dmg').split('\n      - ') if 'tools/packaging/dmg.py' in s)
+        self.script = textwrap.dedent(stage.split('run: |\n')[1])
+        self.assertIn("<<'PY'", self.script)
+
+    def test_only_aggregate_values_or_unavailable(self) -> None:
+        probe = self.script.split("<<'PY'", 1)[1].split('\n', 1)[1].split('\nPY\n')[0]
+        disk = b'Filesystem blocks used available capacity mounted\n/private 100 58 42 58% /private\n'
+        images = plistlib.dumps({'images': [{'image-path': '/private'}, {}]})
+        for outputs, free, count in [([disk, images], '42', '2'),
+                                     ([disk, b'private'], '42', 'unavailable'),
+                                     ([b'private', images], 'unavailable', '2'),
+                                     ([FileNotFoundError, subprocess.TimeoutExpired('private', 3)],
+                                      'unavailable', 'unavailable')]:
+            with self.subTest(free=free, count=count):
+                with patch('subprocess.check_output', side_effect=outputs) as calls, \
+                        patch('sys.stdout', new_callable=io.StringIO) as out, \
+                        patch('sys.stderr', new_callable=io.StringIO) as err:
+                    exec(probe, {'__name__': '__main__'})
+                self.assertEqual(out.getvalue(), f'free_kib={free} attached_images={count}\n')
+                self.assertEqual(err.getvalue(), '')
+                self.assertEqual([call.args[0] for call in calls.call_args_list], [
+                    ('/bin/df', '-Pk', os.environ['HOME']), ('/usr/bin/hdiutil', 'info', '-plist')])
+                for call in calls.call_args_list:
+                    self.assertEqual(call.kwargs['timeout'], 3)
+                    self.assertEqual(call.kwargs['stderr'], subprocess.DEVNULL)
+
+    if os.name == 'posix':
+        def test_stage_preserves_command_status_when_probe_fails(self) -> None:
+            shell = '''
+python() {
+  case "$2" in
+    tools/packaging/dmg.py) echo build; return "$build" ;;
+    tools/packaging/package_evidence.py) echo evidence; return "$evidence" ;;
+    *) echo private >&2; return 91 ;;
+  esac
+}
+'''
+            unavailable = 'free_kib=unavailable attached_images=unavailable\n'
+            for arch, build, evidence, expected in [
+                ('arm64', 0, 0, unavailable + 'build\nevidence\n'),
+                ('arm64', 37, 0, unavailable + 'build\n' + unavailable),
+                ('arm64', 0, 43, unavailable + 'build\nevidence\n' + unavailable),
+                ('x64', 37, 0, 'build\n'),
+            ]:
+                script = self.script.replace('${{ matrix.arch }}', arch).replace('${{ matrix.target }}', f'macos-{arch}')
+                env = {'PATH': '/usr/bin:/bin', 'RUNNER_TEMP': self.enterContext(tempfile.TemporaryDirectory()),
+                       'build': str(build), 'evidence': str(evidence)}
+                result = subprocess.run(['bash', '-ec', shell + script], capture_output=True, text=True,
+                                        env=env, timeout=10)
+                self.assertEqual(result.returncode, build or evidence)
+                self.assertEqual(result.stdout, expected)
+                self.assertEqual(result.stderr, '')
