@@ -34,6 +34,7 @@ jobs:
       - name: Freeze, verify read-only mount and compare disposable copy
         env:
           DESKTOP_INVENTORY: ${{ runner.temp }}/inventory.json
+          DESKTOP_BASE_LIBRARY_EVIDENCE: '1'
         run: |
           set -eu
           export HOME="$(mktemp -d "$RUNNER_TEMP/dmg.XXXXXXXX")"
@@ -51,5 +52,11 @@ jobs:
         with:
           name: package-evidence-${{ matrix.target }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/package-evidence.json
+          retention-days: 3
+          if-no-files-found: error
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: base-library-evidence-${{ matrix.target }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/base-library-evidence.json
           retention-days: 3
           if-no-files-found: error

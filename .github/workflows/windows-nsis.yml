@@ -25,6 +25,7 @@ jobs:
       - name: Build and exercise installer on disposable runner
         shell: pwsh
         env:
+          DESKTOP_BASE_LIBRARY_EVIDENCE: '1'
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
           DESKTOP_INVENTORY: ${{ runner.temp }}/inventory.json
         run: ./tools/packaging/nsis_smoke.ps1 -DisposablePilot
@@ -41,5 +42,11 @@ jobs:
         with:
           name: package-evidence-windows-x64-${{ github.run_attempt }}
           path: ${{ runner.temp }}/package-evidence.json
+          retention-days: 3
+          if-no-files-found: error
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: base-library-evidence-windows-x64-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/base-library-evidence.json
           retention-days: 3
           if-no-files-found: error
