@@ -22,10 +22,11 @@ class Wheel(TypedDict):
     sha256: str
 
 
+MACOS_15: Final = r'macosx_(?:10_(?:[4-9]|1[0-6])|1[1-5]_0)_'
 PLATFORM: Final = {
-    'windows-x64': 'win_amd64',
-    'macos-x64': r'macosx_[0-9]{1,2}_[0-9]{1,2}_(?:universal2|x86_64)',
-    'macos-arm64': r'macosx_[0-9]{1,2}_[0-9]{1,2}_(?:universal2|arm64)',
+    'windows-x64': ('AMD64', 'win_amd64'),
+    'macos-x64': ('x86_64', MACOS_15 + r'(?:universal2|x86_64)'),
+    'macos-arm64': ('arm64', MACOS_15 + r'(?:universal2|arm64)'),
 }
 
 
@@ -70,6 +71,12 @@ def downloads(raw: bytes, target: str) -> list[Wheel]:
                       parse_constant=invalid_number, parse_float=invalid_number)
     if not isinstance(data, dict) or data['version'] != '1' or not isinstance(data['install'], list):
         raise PreflightError('Invalid pip report')
+    machine, wheel_platform = PLATFORM[target]
+    environment = data.get('environment')
+    if (not isinstance(environment, dict) or environment.get('python_version') != '3.12'
+            or environment.get('sys_platform') != preflight.PLATFORMS[target.split('-')[0]]
+            or environment.get('platform_machine') != machine):
+        raise PreflightError('Resolver environment mismatch')
     if not 1 <= len(data['install']) <= 128:
         raise PreflightError('Unexpected wheel count')
     wheels: dict[str, Wheel] = {}
@@ -96,7 +103,7 @@ def downloads(raw: bytes, target: str) -> list[Wheel]:
                 or fields[1] != version or not re.fullmatch(r'[0-9]+(?:\.[0-9]+)*(?:\.post[0-9]+)?', version)
                 or not re.fullmatch(r'(?:py2\.py3|py3|py312)-none|cp3(?:[789]|1[012])-abi3|cp312-cp312',
                                     '-'.join(fields[2:4]))
-                or not re.fullmatch('any|' + PLATFORM[target], fields[4])
+                or not re.fullmatch('any|' + wheel_platform, fields[4])
                 or (fields[4] == 'any' and fields[3] != 'none')):
             raise PreflightError('Unexpected wheel identity')
         wheels[name] = Wheel(name=name, version=version, filename=filename, sha256=digest)
