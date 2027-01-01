@@ -19,6 +19,8 @@ class ReaderPilot(unittest.TestCase):
         text = workflow.read_text(encoding='utf-8')
         command = 'python -IB tools/packaging/windows_helper_reader.py --disposable'
         self.assertEqual(text.count(command), 1)
+        self.assertIn('runs-on: windows-2025\n', text)
+        self.assertIn('PILOT_HOST: ${{ runner.environment }}\n        run: ' + command, text)
         self.assertLess(text.index('choco install nsis --version=3.11'), text.index(command))
         self.assertLess(text.index(command), text.index('nsis_smoke.ps1'))
 
@@ -48,27 +50,47 @@ class ReaderPilot(unittest.TestCase):
             with patch.object(pilot, '_run', side_effect=[UNINSTALL, data]), self.assertRaises(pilot.Unsupported):
                 pilot._verify(Path(), setup=False)
 
+    def test_guard_denials_before_fixture_creation(self) -> None:
+        env = dict(GITHUB_ACTIONS='true', GITHUB_EVENT_NAME='pull_request', PILOT_HOST='github-hosted',
+                   RUNNER_OS='Windows', RUNNER_ARCH='X64', RUNNER_TEMP=str(Path.cwd()))
+        invalid = dict(GITHUB_ACTIONS='false', GITHUB_EVENT_NAME='push', PILOT_HOST='self-hosted',
+                       RUNNER_OS='Linux', RUNNER_ARCH='ARM64', RUNNER_TEMP='relative')
+        with patch.dict(os.environ, env, clear=True), patch.object(sys, 'platform', 'win32'), \
+                patch.object(sys, 'argv', ['pilot', '--disposable']), \
+                patch.object(tempfile, 'TemporaryDirectory') as fixture, patch.object(pilot, '_run') as run:
+            for key, value in invalid.items():
+                for bad in ('', value):
+                    with patch.dict(os.environ, {key: bad}), self.assertRaisesRegex(
+                            pilot.Unsupported, f'^guard failed: {key}$'):
+                        pilot.main()
+            for args in (['pilot'], ['pilot', '--disposable', 'other.exe']):
+                with patch.object(sys, 'argv', args), self.assertRaisesRegex(
+                        pilot.Unsupported, '^guard failed: disposable opt-in$'):
+                    pilot.main()
+            with patch.object(sys, 'platform', 'linux'), self.assertRaisesRegex(
+                    pilot.Unsupported, '^guard failed: platform$'):
+                pilot.main()
+            fixture.assert_not_called()
+            run.assert_not_called()
+
     def test_hosted_sequence_and_cleanup(self) -> None:
         with tempfile.TemporaryDirectory() as parent:
             env = dict(GITHUB_ACTIONS='true', GITHUB_EVENT_NAME='pull_request', PILOT_HOST='github-hosted',
-                       RUNNER_OS='Windows', RUNNER_ARCH='X64', ImageOS='win25', RUNNER_TEMP=parent)
+                       RUNNER_OS='Windows', RUNNER_ARCH='X64', RUNNER_TEMP=parent)
             outputs = [b'v3.11', INFO, b'', INSTALL, pilot.SETUP, b'', UNINSTALL, pilot.REMOVE]
-            with patch.dict(os.environ, env), patch.object(sys, 'platform', 'win32'), \
+            with patch.dict(os.environ, env, clear=True), patch.object(sys, 'platform', 'win32'), \
                     patch.object(sys, 'argv', ['pilot', '--disposable']), patch('builtins.print') as log, \
                     patch.object(pilot, '_run', side_effect=outputs) as run:
-                for key in env:
-                    with patch.dict(os.environ, {key: ''}), self.assertRaises(pilot.Unsupported):
-                        pilot.main()
-                for args in (['pilot'], ['pilot', '--disposable', 'other.exe']):
-                    with patch.object(sys, 'argv', args), self.assertRaises(pilot.Unsupported):
-                        pilot.main()
-                run.assert_not_called()
                 pilot.main()
                 log.assert_called_once_with('NSIS reader fixtures verified: NSIS=3.11 7-Zip=25.01 setup=1 uninstaller=1')
                 calls = [call.args[1] for call in run.call_args_list]
                 for index, name in ((4, 'fixture.exe'), (7, 'remove.exe')):
                     self.assertEqual(calls[index], [pilot.READER, 'x', '-tNsis', '-so', '-spd', name, pilot.MEMBER])
                 self.assertEqual(calls[5], [str(run.call_args.args[0] / 'fixture.exe'), '/S'])
+                with patch.dict(os.environ, {'ImageOS': 'unexpected-image'}):
+                    run.side_effect = outputs
+                    pilot.main()
+                    self.assertEqual(log.call_count, 2)
                 run.side_effect = [*outputs[:-1], pilot.SETUP]
                 log.reset_mock()
                 with self.assertRaises(pilot.Unsupported):

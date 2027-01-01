@@ -114,13 +114,18 @@ def _verify(root: Path, *, setup: bool) -> None:
 
 
 def main() -> None:
+    if sys.argv[1:] != ['--disposable']:
+        raise Unsupported('guard failed: disposable opt-in')
+    if sys.platform != 'win32':
+        raise Unsupported('guard failed: platform')
     required = {'GITHUB_ACTIONS': 'true', 'GITHUB_EVENT_NAME': 'pull_request',
-                'RUNNER_OS': 'Windows', 'RUNNER_ARCH': 'X64', 'PILOT_HOST': 'github-hosted',
-                'ImageOS': 'win25'}
+                'RUNNER_OS': 'Windows', 'RUNNER_ARCH': 'X64', 'PILOT_HOST': 'github-hosted'}
+    for key, expected in required.items():
+        if os.getenv(key) != expected:
+            raise Unsupported(f'guard failed: {key}')
     parent = Path(os.getenv('RUNNER_TEMP', ''))
-    if (sys.platform != 'win32' or sys.argv[1:] != ['--disposable'] or not parent.is_absolute()
-            or any(os.getenv(key) != value for key, value in required.items())):
-        raise Unsupported('requires disposable hosted Windows PR opt-in')
+    if not parent.is_absolute() or not parent.is_dir():
+        raise Unsupported('guard failed: RUNNER_TEMP')
     with tempfile.TemporaryDirectory(dir=parent) as directory:
         root = Path(directory)
         version = _version(_run(root, [COMPILER, '/VERSION']), _run(root, [READER, 'i']))
