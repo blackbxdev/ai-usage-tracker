@@ -26,6 +26,10 @@ jobs:
       - run: 'python -I -m pip install --only-binary=:all: --no-input -r tools/packaging/requirements-freeze.txt --report "$env:RUNNER_TEMP/pip-report.json"'
       - run: choco install nsis --version=3.11 --yes --no-progress --allow-downgrade
       - run: python -IB tools/ci/portable.py x64
+      - name: Qualify the NSIS reader on inert fixtures only
+        env:
+          PILOT_HOST: ${{ runner.environment }}
+        run: python -IB tools/packaging/windows_helper_reader.py --disposable
       - name: Build and exercise installer on disposable runner
         shell: pwsh
         env:
