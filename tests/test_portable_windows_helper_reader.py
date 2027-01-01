@@ -1,0 +1,89 @@
+import os
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from tools.packaging import windows_helper_reader as pilot
+
+INFO = b'7-Zip 25.01 (x64)\r\nFormats:\r\n 0  F  Nsis  exe\r\nCodecs:'
+MEMBER = b'$PLUGINSDIR\\nsis_apply.exe'
+UNINSTALL = b'Path = ' + MEMBER + b'\r\nSize = 21\r\n'
+INSTALL = b'Path = ' + MEMBER + b'\r\nSize = 17\r\n\r\nPath = $EXEDIR\\remove.exe\r\nSize = 90000\r\n'
+
+
+class ReaderPilot(unittest.TestCase):
+    def test_workflow(self) -> None:
+        workflow = Path(__file__).resolve().parents[1] / '.github/workflows/windows-nsis.yml'
+        text = workflow.read_text(encoding='utf-8')
+        command = 'python -IB tools/packaging/windows_helper_reader.py --disposable'
+        self.assertEqual(text.count(command), 1)
+        self.assertLess(text.index('choco install nsis --version=3.11'), text.index(command))
+        self.assertLess(text.index(command), text.index('nsis_smoke.ps1'))
+
+    def test_disabled_before_spawn(self) -> None:
+        with patch.object(pilot, '_run') as run, patch.dict(os.environ, {}, clear=True), \
+                patch.object(sys, 'argv', ['pilot', '--disposable']), self.assertRaises(pilot.Unsupported):
+            pilot.main()
+        run.assert_not_called()
+
+    def test_inventory(self) -> None:
+        for data in (b'', INSTALL, UNINSTALL * 2, UNINSTALL + b'\r\n' + UNINSTALL,
+                     UNINSTALL + b'\r\n' + UNINSTALL.lower(), UNINSTALL.replace(b'21', b'22'),
+                     UNINSTALL.replace(MEMBER, b'nested\\' + MEMBER), UNINSTALL.lower(),
+                     UNINSTALL + b'Size = 21', UNINSTALL + b'Warnings = 1'):
+            with self.assertRaises(pilot.Unsupported):
+                pilot._listing(data, False)
+
+    def test_tool_profile(self) -> None:
+        for compiler, reader in ((b'v3.10', INFO), (b'v3.11', INFO.replace(b'Nsis', b'zip')),
+                                 (b'v3.11', INFO.replace(b'x64', b'x86')), (b'v3.11', b'')):
+            with self.assertRaises(pilot.Unsupported):
+                pilot._version(compiler, reader)
+
+    def test_bytes(self) -> None:
+        expected = pilot.REMOVE
+        for data in (pilot.SETUP, expected[:-1], expected + b'x', b'x' + expected[1:], expected * 2):
+            with patch.object(pilot, '_run', side_effect=[UNINSTALL, data]), self.assertRaises(pilot.Unsupported):
+                pilot._verify(Path(), setup=False)
+
+    def test_hosted_sequence_and_cleanup(self) -> None:
+        with tempfile.TemporaryDirectory() as parent:
+            env = dict(GITHUB_ACTIONS='true', GITHUB_EVENT_NAME='pull_request', PILOT_HOST='github-hosted',
+                       RUNNER_OS='Windows', RUNNER_ARCH='X64', ImageOS='win25', RUNNER_TEMP=parent)
+            outputs = [b'v3.11', INFO, b'', INSTALL, pilot.SETUP, b'', UNINSTALL, pilot.REMOVE]
+            with patch.dict(os.environ, env), patch.object(sys, 'platform', 'win32'), \
+                    patch.object(sys, 'argv', ['pilot', '--disposable']), patch('builtins.print') as log, \
+                    patch.object(pilot, '_run', side_effect=outputs) as run:
+                for key in env:
+                    with patch.dict(os.environ, {key: ''}), self.assertRaises(pilot.Unsupported):
+                        pilot.main()
+                for args in (['pilot'], ['pilot', '--disposable', 'other.exe']):
+                    with patch.object(sys, 'argv', args), self.assertRaises(pilot.Unsupported):
+                        pilot.main()
+                run.assert_not_called()
+                pilot.main()
+                log.assert_called_once_with('NSIS reader fixtures verified: NSIS=3.11 7-Zip=25.01 setup=1 uninstaller=1')
+                calls = [call.args[1] for call in run.call_args_list]
+                for index, name in ((4, 'fixture.exe'), (7, 'remove.exe')):
+                    self.assertEqual(calls[index], [pilot.READER, 'x', '-tNsis', '-so', '-spd', name, pilot.MEMBER])
+                self.assertEqual(calls[5], [str(run.call_args.args[0] / 'fixture.exe'), '/S'])
+                run.side_effect = [*outputs[:-1], pilot.SETUP]
+                log.reset_mock()
+                with self.assertRaises(pilot.Unsupported):
+                    pilot.main()
+                log.assert_not_called()
+            self.assertEqual(list(Path(parent).iterdir()), [])
+
+    def test_process_bounds(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            command = [sys.executable, '-IB', '-c']
+            binary = 'import sys; sys.stdout.buffer.write(bytes([0,255]))'
+            self.assertEqual(pilot._run(root, [*command, binary], 2), b'\0\xff')
+            for script in (binary, 'raise SystemExit(1)', 'import sys; sys.stderr.write("warning")'):
+                with self.assertRaises(pilot.Unsupported):
+                    pilot._run(root, [*command, script], 1)
+            with patch.object(pilot, 'TIMEOUT', 0), self.assertRaisesRegex(pilot.Unsupported, 'timed out'):
+                pilot._run(root, [*command, 'import time; time.sleep(5)'])
