@@ -7,7 +7,9 @@ from unittest.mock import patch
 
 from tools.packaging import windows_helper_reader as pilot
 
-INFO = b'7-Zip 25.01 (x64)\r\nFormats:\r\n 0  F  Nsis  exe\r\nCodecs:'
+NSIS_ROW = b' 0  ...F..O...............  Nsis     nsis          offset=4 EF BE AD DE'
+INFO = (b'\r\n7-Zip 25.01 (x64) : Copyright (c) 1999-2025 Igor Pavlov\r\n\r\n'
+        b'Formats:\r\n' + NSIS_ROW + b'\r\n\r\nCodecs:\r\n')
 MEMBER = b'$PLUGINSDIR\\nsis_apply.exe'
 UNINSTALL = b'Path = ' + MEMBER + b'\r\nSize = 21\r\n'
 INSTALL = b'Path = ' + MEMBER + b'\r\nSize = 17\r\n\r\nPath = $EXEDIR\\remove.exe\r\nSize = 90000\r\n'
@@ -39,10 +41,25 @@ class ReaderPilot(unittest.TestCase):
                 pilot._listing(data, False)
 
     def test_tool_profile(self) -> None:
-        for compiler, reader in ((b'v3.10', INFO), (b'v3.11', INFO.replace(b'Nsis', b'zip')),
-                                 (b'v3.11', INFO.replace(b'x64', b'x86')), (b'v3.11', b'')):
-            with self.assertRaises(pilot.Unsupported):
-                pilot._version(compiler, reader)
+        self.assertEqual(pilot._version(b'v3.11', INFO), '25.01')
+        newer = INFO.replace(b'25.01', b'26.00').replace(b'\r\n', b'\n')
+        self.assertEqual(pilot._version(b'v3.11\r\n', newer), '26.00')
+        with self.assertRaisesRegex(pilot.Unsupported, '^requires NSIS 3.11$'):
+            pilot._version(b'v3.10', INFO)
+
+    def test_reader_banner(self) -> None:
+        for reader in (b'', INFO.replace(b'x64', b'x86'), INFO.replace(b'x64', b'arm64'),
+                       INFO.replace(b'25.01', b'25x01'), INFO.replace(b'7-Zip', b'7-Zip (a)')):
+            with self.assertRaisesRegex(pilot.Unsupported, '^unsupported 7-Zip x64 banner$'):
+                pilot._version(b'v3.11', reader)
+
+    def test_reader_format_table(self) -> None:
+        for reader in (INFO.replace(b'Nsis', b'Zip'), INFO.replace(b'nsis', b'exe'),
+                       INFO.replace(b'nsis', b'nsis2'), INFO.replace(b'Formats:', b'Libraries:'),
+                       INFO.replace(b'Nsis     nsis', b'Nsis\r\nnsis'),
+                       INFO.replace(NSIS_ROW, b'') + NSIS_ROW, INFO.partition(b'Codecs:')[0]):
+            with self.assertRaisesRegex(pilot.Unsupported, '^unsupported 7-Zip NSIS format table$'):
+                pilot._version(b'v3.11', reader)
 
     def test_bytes(self) -> None:
         expected = pilot.REMOVE

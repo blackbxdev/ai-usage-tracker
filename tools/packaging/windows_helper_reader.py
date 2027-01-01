@@ -68,10 +68,14 @@ def _run(root: Path, args: list[str], limit: int = 65536) -> bytes:
 def _version(compiler: bytes, reader: bytes) -> str:
     if compiler.strip() != b'v3.11':
         raise Unsupported('requires NSIS 3.11')
-    banner, _, formats = reader.partition(b'Formats:')
-    version = re.search(rb'(?m)^7-Zip ([0-9]{2}\.[0-9]{2}) \(x64\)', banner)
-    if not version or not re.search(rb'(?i)\bNsis\s+exe\b', formats.partition(b'Codecs:')[0]):
-        raise Unsupported('requires full x64 7-Zip with NSIS support')
+    text = reader.replace(b'\r\n', b'\n').lstrip(b'\n')
+    version = re.match(rb'7-Zip ([0-9]{2}\.[0-9]{2}) \(x64\) : ', text)
+    if not version:
+        raise Unsupported('unsupported 7-Zip x64 banner')
+    _, _, tables = text.partition(b'\nFormats:\n')
+    formats, end, _ = tables.partition(b'\nCodecs:\n')
+    if not end or not re.search(rb'(?m)^[ ]*[0-9]+ +[.A-Za-z+]+ +Nsis +nsis +offset=4 ', formats):
+        raise Unsupported('unsupported 7-Zip NSIS format table')
     return version[1].decode('ascii')
 
 
